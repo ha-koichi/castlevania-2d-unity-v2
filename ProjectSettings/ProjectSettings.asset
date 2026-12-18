@@ -23,7 +23,7 @@ PlayerSettings:
   m_DisableDepthAndStencilBuffers: 0
   m_AndroidIsGame: 1
   m_ScriptingDefineSymbols: {}
-  m_ActiveInputHandler: 0
+  activeInputHandler: 0
   m_RunInBackground: 0
   m_UsePlayerLog: 1
   m_BakeCollisionMeshes: 0
