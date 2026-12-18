@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!129 &1
+PlayerSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 23
+  productGUID: 00000000000000000000000000000000
+  AndroidProfiler: 0
+  AndroidFilterTouchesWhenObscured: 0
+  AndroidEnableSustainedPerformanceMode: 0
+  defaultScreenWidth: 960
+  defaultScreenHeight: 540
+  defaultScreenWidthWeb: 960
+  defaultScreenHeightWeb: 540
+  m_CompanyName: DefaultCompany
+  m_ProductName: Castlevania-like 2D Action
+  m_AndroidBundleVersionCode: 1
+  m_AndroidMinSdkVersion: 22
+  m_AndroidTargetSdkVersion: 0
+  m_TargetDevice: 2
+  m_DefaultScreenOrientation: 4
+  m_Use32BitDisplayBuffer: 1
+  m_DisableDepthAndStencilBuffers: 0
+  m_AndroidIsGame: 1
+  m_ScriptingDefineSymbols: {}
+  m_ActiveInputHandler: 0
+  m_RunInBackground: 0
+  m_UsePlayerLog: 1
+  m_BakeCollisionMeshes: 0
+  m_StripEngineCode: 1
+  m_ShowUnitySplashScreen: 1
+  m_SplashScreenBackgroundColor: {r: 0.13725491, g: 0.12156863, b: 0.1254902, a: 1}
+  m_SplashScreenLogos: []
+  m_SplashScreenDrawMode: 0
+  m_SplashScreenOverlayOpacity: 1
+  m_SplashScreenLogoStyle: 0
+  m_CloudProjectId:
+  m_ProjectName:
+  m_OrganizationId:
+  m_CloudEnabled: 0
+  m_TemplateCustomTags: []
+  m_KeepLoadedShadersAlive: 0
+  m_StripUnusedMeshComponents: 0
+  m_VertexChannelCompressionMask: 228
+  m_ScriptingRuntimeVersion: 3
+  m_GcIncremental: 0
+  m_AssemblyVersionValidation: 1
