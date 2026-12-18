@@ -14,14 +14,14 @@
 ## 必要なもの
 
 - Unity Hub
-- Unity エディタ **2022.3 LTS（2022.3.20f1 推奨）**
+- Unity エディタ **2022.3 LTS（2022.3.62f3 推奨）**
 - 対応するプラットフォームモジュール（Windows / Mac など遊びたい環境のもの）
 
 ## 開き方（Unity Hub）
 
 1. Unity Hub を起動します。
 2. 右上の [Open]（または [Add]）を押し、このフォルダ（`castlevania-2d-unity`）を選びます。
-3. エディタのバージョンを聞かれたら **2022.3.20f1**（2022.3 LTS）を選びます。
+3. エディタのバージョンを聞かれたら **2022.3.62f3**（2022.3 LTS）を選びます。
    - 入っていない場合は Unity Hub の [Installs] から 2022.3 LTS をインストールしてください。
 4. 初回はパッケージの解決やアセットのインポートに数分かかります。完了するまで待ちます。
 
@@ -83,7 +83,7 @@ castlevania-2d-unity/
 ├── Packages/
 │   └── manifest.json        # 2D標準パッケージのみ
 ├── ProjectSettings/
-│   ├── ProjectVersion.txt   # 2022.3.20f1
+│   ├── ProjectVersion.txt   # 2022.3.62f3
 │   └── ProjectSettings.asset
 └── Assets/
     ├── Scenes/
