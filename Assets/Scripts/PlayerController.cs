@@ -44,14 +44,16 @@ public class PlayerController : MonoBehaviour
             if (hit.gameObject != gameObject) { isGrounded = true; break; }
         }
 
-        // 入力受付
-        moveInput = Input.GetAxisRaw("Horizontal");
+        // 入力受付（InputManagerの軸定義に依存しないようキー直接判定）
+        moveInput = 0f;
+        if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) moveInput -= 1f;
+        if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) moveInput += 1f;
         // しゃがみは簡易仕様：移動速度が半減するだけ
         isCrouching = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
         if (moveInput != 0) facing = moveInput > 0 ? 1 : -1;
 
         // ジャンプ（地面にいる時のみ）
-        if (Input.GetButtonDown("Jump") && isGrounded && !isCrouching)
+        if (Input.GetKeyDown(KeyCode.Space) && isGrounded && !isCrouching)
         {
             rb.velocity = new Vector2(rb.velocity.x, jumpForce);
         }
