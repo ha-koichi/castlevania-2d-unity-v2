@@ -57,7 +57,7 @@ public class HUDManager : MonoBehaviour
         go.transform.SetParent(parent, false);
         Text text = go.AddComponent<Text>();
         text.text = defaultText;
-        text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        text.font = GetBuiltinFont();
         text.fontSize = 20;
         text.color = Color.white;
         text.alignment = alignment;
@@ -68,6 +68,15 @@ public class HUDManager : MonoBehaviour
         rect.anchoredPosition = anchoredPos;
         rect.sizeDelta = new Vector2(300f, 30f);
         return text;
+    }
+
+    // Unity 2022.2以降は組み込みフォント名がLegacyRuntime.ttf（旧Arial.ttfは例外になる）
+    private static Font GetBuiltinFont()
+    {
+        try { return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
+        catch (System.ArgumentException) { }
+        try { return Resources.GetBuiltinResource<Font>("Arial.ttf"); }
+        catch (System.ArgumentException) { return null; }
     }
 
     private static Image MakeHPBar(Transform parent)
