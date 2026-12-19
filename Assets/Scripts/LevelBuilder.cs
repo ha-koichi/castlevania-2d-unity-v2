@@ -2,7 +2,8 @@ using UnityEngine;
 
 // 文字列マップからステージを組み立てる
 // '#'地面 'P'プレイヤー 'S'スケルトン 'B'バット 'O'幽霊 'Z'ゾンビ
-// 'A'鎧騎士 'M'メデューサ頭 'C'キャンドル 'G'ゴール 'X'ボス 'H'ハート
+// 'A'鎧騎士 'M'メデューサ頭 'R'蜘蛛 'L'小鬼 'C'キャンドル 'G'ゴール 'X'ボス 'H'ハート
+// '='すり抜け足場 '^'トゲ 'W'壊せる壁 'T'宝箱 'F'チェックポイント旗
 // アセットパック導入後は、背景パララックス・装飾・タイルもここで配置する。
 // スプライトはAssetFactory（埋め込みアセット）から取得し、
 // 取得できない場合だけInspector設定／プレースホルダにフォールバックする。
@@ -34,7 +35,7 @@ public class LevelBuilder : MonoBehaviour
         ".........B...............O....",
         "..........................B...",
         "......C.............C.........",
-        "....S.......Z......S.....G....",
+        "....S.......Z...L..S.....G....",
         "..........P...................",
         "##############################"
     };
@@ -52,7 +53,44 @@ public class LevelBuilder : MonoBehaviour
         "##############################"
     };
 
+    // ステージ4のマップ（地下墓地・穴と足場、壊せる壁の奥に秘密）
+    public string[] stage4Map = new string[]
+    {
+        "..............................W.....",
+        ".....................R........W.....",
+        "...................C..M...O...W..C..",
+        ".......C........O.===.........=====",
+        "......===...........................",
+        ".....C......===......F..====........",
+        "..P......Z..........Z........T....G.",
+        "############...##^^#####....########"
+    };
+
+    // ステージ5のマップ（時計塔・足場を登って壁を越え、玉座で最終決戦）
+    public string[] stage5Map = new string[]
+    {
+        "..............C.....................",
+        ".............===.B....R.............",
+        "..........C.........#...............",
+        ".........===........#...............",
+        "....................#...............",
+        "....C===....B.......#......C........",
+        "..P.....S...........#FS.A.....X..G.",
+        "#########^^^########################"
+    };
+
     private int stageNumber = 1;
+
+    // 落下時の復帰地点とステージ幅（他スクリプトから参照）
+    public static Vector3 RespawnPoint = new Vector3(2f, 2f, 0f);
+    public static int StageWidth = 30;
+
+    private void Awake()
+    {
+        // カメラがStartで参照するため、ステージ幅を先に確定させる
+        stageNumber = GameManager.Instance != null ? GameManager.Instance.stageNumber : 1;
+        StageWidth = GetMap()[0].Length;
+    }
 
     private void Start() { BuildStage(); }
 
@@ -60,8 +98,9 @@ public class LevelBuilder : MonoBehaviour
     private void BuildStage()
     {
         stageNumber = GameManager.Instance != null ? GameManager.Instance.stageNumber : 1;
-        BuildBackground();
         string[] map = GetMap();
+        StageWidth = map[0].Length;
+        BuildBackground();
         for (int row = 0; row < map.Length; row++)
         {
             for (int col = 0; col < map[row].Length; col++)
@@ -78,6 +117,13 @@ public class LevelBuilder : MonoBehaviour
                     case 'Z': SpawnEnemy<ZombieEnemy>("Zombie", x, y, "zombie", 2, 3f, null); break;
                     case 'A': SpawnEnemy<ArmorEnemy>("Armor", x, y, "armor", 2, 3f, null); break;
                     case 'M': SpawnEnemy<MedusaEnemy>("Medusa", x, y, "medusa", 2, 5f, null, 0f); break;
+                    case 'R': SpawnEnemy<SpiderEnemy>("Spider", x, y, "spider", 2, 4f, null, 0f); break;
+                    case 'L': SpawnEnemy<FleamanEnemy>("Fleaman", x, y, "fleaman", 2, 5f, null); break;
+                    case '=': CreatePlatform(x, y); break;
+                    case '^': CreateSpikes(x, y); break;
+                    case 'W': CreateObject("BreakableWall", x, y, FirstSprite("wall_cracked", brickSprite), false, -1f, 0).AddComponent<BreakableWall>(); break;
+                    case 'T': CreateObject("TreasureChest", x, y, FirstSprite("chest_closed", null), true, -1f, 0).AddComponent<TreasureChest>(); break;
+                    case 'F': CreateObject("Checkpoint", x, y, FirstSprite("flag", null), true, -1f, -3).AddComponent<Checkpoint>(); break;
                     case 'C': SpawnCandle(x, y); break;
                     case 'H': SpawnPickup(x, y, Pickup.Kind.Heart, "heart_big", heartSprite); break;
                     case 'G': SpawnDoor(x, y); break;
@@ -90,7 +136,17 @@ public class LevelBuilder : MonoBehaviour
     }
 
     // ステージ番号に応じたマップを返す（GameManagerがなければステージ1）
-    private string[] GetMap() { return stageNumber == 2 ? stage2Map : stageNumber == 3 ? stage3Map : stage1Map; }
+    private string[] GetMap()
+    {
+        switch (stageNumber)
+        {
+            case 2: return stage2Map;
+            case 3: return stage3Map;
+            case 4: return stage4Map;
+            case 5: return stage5Map;
+            default: return stage1Map;
+        }
+    }
 
     // ステージごとの背景層（屋外→大広間→玉座の間）
     private void BuildBackground()
@@ -108,10 +164,24 @@ public class LevelBuilder : MonoBehaviour
             bg.AddLayer("bg_sky", 0.05f, -30, new Color(0.35f, 0.38f, 0.5f, 1f));
             bg.AddLayer("bg_pillars", 0.35f, -20, Color.white);
         }
-        else
+        else if (stageNumber == 3)
         {
             bg.AddLayer("bg_sky", 0.05f, -30, new Color(0.3f, 0.25f, 0.38f, 1f));
             bg.AddLayer("bg_pillars", 0.3f, -20, new Color(0.85f, 0.7f, 0.75f, 1f));
+        }
+        else if (stageNumber == 4)
+        {
+            // 地下墓地：暗い緑がかった柱列
+            bg.AddLayer("bg_sky", 0.05f, -30, new Color(0.12f, 0.16f, 0.14f, 1f));
+            bg.AddLayer("bg_pillars", 0.35f, -20, new Color(0.55f, 0.7f, 0.6f, 1f));
+            bg.AddLayer("bg_fence", 0.55f, -15, new Color(0.7f, 0.8f, 0.7f, 1f));
+        }
+        else
+        {
+            // 時計塔：紫がかった夜空と城、赤い柱列
+            bg.AddLayer("bg_sky", 0.05f, -30, new Color(0.55f, 0.45f, 0.7f, 1f));
+            bg.AddLayer("bg_castle", 0.25f, -25, new Color(0.8f, 0.75f, 0.9f, 1f));
+            bg.AddLayer("bg_pillars", 0.4f, -20, new Color(0.75f, 0.6f, 0.7f, 1f));
         }
     }
 
@@ -119,11 +189,14 @@ public class LevelBuilder : MonoBehaviour
     private void CreateGround(int x, int y)
     {
         string tile = stageNumber == 1 ? "tile_stone_top"
-            : stageNumber == 2 ? "tile_marble" : "tile_brick_dark";
+            : stageNumber == 2 || stageNumber == 5 ? "tile_marble"
+            : "tile_brick_dark";
         GameObject go = CreateObject("Ground", x, y,
             FirstSprite(tile, groundSprite, brickSprite), false, -1f, -1);
         if (stageNumber == 2)
             go.GetComponent<SpriteRenderer>().color = new Color(0.55f, 0.6f, 0.78f, 1f);
+        if (stageNumber == 5)
+            go.GetComponent<SpriteRenderer>().color = new Color(0.5f, 0.45f, 0.68f, 1f);
     }
 
     // 地面の下を装飾タイルで埋める（カメラ下端まで、当たり判定なし）
@@ -170,17 +243,40 @@ public class LevelBuilder : MonoBehaviour
                 if (x % 8 == 6)
                     CreateDecor(x, 3, (x / 8) % 2 == 0 ? "window_lit" : "window_dark", -7);
                 if (x % 8 == 4)
-                    CreateDecor(x, 4, stageNumber == 3 ? "banner_red" : "banner_blue", -6);
+                    CreateDecor(x, 4, stageNumber == 2 ? "banner_blue" : "banner_red", -6);
                 if (x % 10 == 5)
                 {
                     GameObject ch = CreateDecor(x, 5, "chandelier", -5);
                     if (ch != null) ch.transform.position += Vector3.right * 0.5f;
                 }
-                if (stageNumber == 3 && x % 9 == 7)
+                if ((stageNumber == 3 || stageNumber == 4) && x % 9 == 7)
                     CreateDecor(x, 1, (x / 9) % 2 == 0 ? "statue" : "coffin", -4);
                 if (x % 7 == 3) SpawnTorch(x, 1);
             }
         }
+    }
+
+    // すり抜け足場（下から跳んで乗れる一方通行）
+    private void CreatePlatform(int x, int y)
+    {
+        GameObject go = CreateObject("Platform", x, y,
+            FirstSprite("platform_wood", groundSprite), false, -1f, -1);
+        BoxCollider2D col = go.GetComponent<BoxCollider2D>();
+        col.usedByEffector = true;
+        PlatformEffector2D effector = go.AddComponent<PlatformEffector2D>();
+        effector.useOneWay = true;
+        effector.surfaceArc = 170f;
+    }
+
+    // トゲ床（見た目は地面行、判定は少し上まで）
+    private void CreateSpikes(int x, int y)
+    {
+        GameObject go = CreateObject("Spikes", x, y,
+            FirstSprite("spikes", null), true, -1f, -1);
+        BoxCollider2D col = go.GetComponent<BoxCollider2D>();
+        col.size = new Vector2(0.9f, 1.3f);
+        col.offset = new Vector2(0f, 0.25f);
+        go.AddComponent<Spikes>();
     }
 
     // 装飾1個（スプライトがなければ何もしない）
@@ -309,6 +405,8 @@ public class LevelBuilder : MonoBehaviour
             case "GoalDoor": return new Color(0.2f, 0.8f, 0.4f);
             case "Boss": return new Color(0.8f, 0.1f, 0.1f);
             case "Pickup": return new Color(1f, 0.2f, 0.4f);
+            case "Spider": return new Color(0.35f, 0.2f, 0.5f);
+            case "Fleaman": return new Color(0.4f, 0.75f, 0.35f);
             default: return Color.gray;
         }
     }
@@ -329,6 +427,7 @@ public class LevelBuilder : MonoBehaviour
     private void SpawnPlayer(int x, int y)
     {
         Vector3 pos = new Vector3(x, y, 0f);
+        RespawnPoint = pos + Vector3.up * 0.5f;
         if (playerPrefab != null) { GameObject go = Instantiate(playerPrefab, pos, Quaternion.identity); go.tag = "Player"; return; }
         GameObject player = new GameObject("Player");
         player.tag = "Player";

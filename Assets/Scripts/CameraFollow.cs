@@ -10,6 +10,8 @@ public class CameraFollow : MonoBehaviour
 
     private void Start()
     {
+        // ステージ幅に合わせてカメラ上限を決める（36幅ステージ対応）
+        maxX = Mathf.Max(8f, LevelBuilder.StageWidth - 8f);
         // 対象が未設定ならプレイヤーをタグで探す
         if (target == null)
         {

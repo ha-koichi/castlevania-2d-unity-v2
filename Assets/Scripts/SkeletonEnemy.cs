@@ -8,6 +8,7 @@ public class SkeletonEnemy : Enemy
     [SerializeField] private LayerMask groundLayer = 1;   // 地面レイヤー（Default）
 
     private int direction = 1; // 移動方向（1:右、-1:左）
+    private float throwTimer = 1.5f; // 骨投げの間隔
 
     protected override void Awake()
     {
@@ -16,6 +17,19 @@ public class SkeletonEnemy : Enemy
         scoreValue = 100;
         contactDamage = 2; // 接触ダメージ2
         hp = maxHp;
+    }
+
+    private void Update()
+    {
+        // プレイヤーが近ければ骨を投げる
+        throwTimer -= Time.deltaTime;
+        if (throwTimer > 0f || player == null) return;
+        float distance = Vector2.Distance(transform.position, player.position);
+        if (distance > 7f) return;
+        throwTimer = 2.6f;
+        float dir = player.position.x >= transform.position.x ? 1f : -1f;
+        EnemyProjectile.ThrowBone(transform.position + Vector3.up * 0.4f,
+            new Vector2(dir * 3.6f, 5.2f));
     }
 
     private void FixedUpdate()

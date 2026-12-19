@@ -38,6 +38,24 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
+        // タイトル／クリア画面中は操作を受け付けない（アニメーションだけ更新）
+        if (GameManager.Instance != null && !GameManager.Instance.IsPlaying)
+        {
+            moveInput = 0f;
+            UpdateAnimation();
+            return;
+        }
+        // 穴に落ちたらダメージ＋復帰地点へ戻る
+        if (transform.position.y < -6f)
+        {
+            transform.position = LevelBuilder.RespawnPoint;
+            rb.velocity = Vector2.zero;
+            invincibleTimer = 1f;
+            SoundManager.Play("hurt");
+            if (GameManager.Instance != null)
+                GameManager.Instance.DamagePlayer(2);
+            return;
+        }
         // 地面判定（OverlapCircle）。自分のコライダーは除外する（自分の真下だと常に接地扱いになるため）
         Vector2 checkPos = groundCheck != null
             ? (Vector2)groundCheck.position
@@ -60,6 +78,7 @@ public class PlayerController : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Space) && isGrounded && !isCrouching)
         {
             rb.velocity = new Vector2(rb.velocity.x, jumpForce);
+            SoundManager.Play("jump");
             EffectPlayer.Play("dust", 3,
                 transform.position + Vector3.down * 0.4f, 0.35f, 0.8f);
         }
@@ -69,6 +88,19 @@ public class PlayerController : MonoBehaviour
         if ((Input.GetKeyDown(KeyCode.X) || Input.GetKeyDown(KeyCode.J)) && whipCooldown <= 0f)
         {
             WhipAttack();
+        }
+
+        // サブウェポン（Cキー、または↑＋X）。ハート弾薬を1つ消費
+        bool subweaponInput = Input.GetKeyDown(KeyCode.C)
+            || ((Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W))
+                && Input.GetKeyDown(KeyCode.X));
+        if (subweaponInput && GameManager.Instance != null
+            && GameManager.Instance.subweapon != SubweaponKind.None
+            && GameManager.Instance.hearts > 0)
+        {
+            GameManager.Instance.AddHearts(-1);
+            SubweaponProjectile.Throw(GameManager.Instance.subweapon,
+                transform.position, facing);
         }
 
         // 無敵時間の管理（点滅で表現）
@@ -142,6 +174,7 @@ public class PlayerController : MonoBehaviour
     {
         whipCooldown = whipCooldownTime;
         whipAnimTimer = 0.21f;
+        SoundManager.Play("whip");
         SpawnWhipEffect();
         Vector2 center = (Vector2)transform.position + Vector2.right * facing * 1.0f;
         Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(1.8f, 0.8f), 0f, enemyLayer);
@@ -157,6 +190,12 @@ public class PlayerController : MonoBehaviour
             if (candle != null)
             {
                 candle.TakeDamage(whipDamage);
+                SpawnHitSpark(hit.transform.position);
+            }
+            BreakableWall wall = hit.GetComponent<BreakableWall>();
+            if (wall != null)
+            {
+                wall.TakeDamage(whipDamage);
                 SpawnHitSpark(hit.transform.position);
             }
         }
@@ -300,6 +339,7 @@ public class PlayerController : MonoBehaviour
         float dir = transform.position.x < sourcePosition.x ? -1f : 1f;
         rb.velocity = new Vector2(dir * 6f, 5f);
         invincibleTimer = 1f;
+        SoundManager.Play("hurt");
         if (GameManager.Instance != null) GameManager.Instance.DamagePlayer(damage);
     }
 }

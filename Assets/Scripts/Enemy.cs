@@ -9,6 +9,8 @@ public abstract class Enemy : MonoBehaviour
     [SerializeField] protected int contactDamage = 1; // 接触ダメージ
 
     protected int hp;               // 現在HP
+    public int Hp { get { return hp; } }
+    public int MaxHp { get { return maxHp; } }
     protected Rigidbody2D rb;       // 移動用
     protected Transform player;     // プレイヤーへの参照
 
@@ -29,6 +31,7 @@ public abstract class Enemy : MonoBehaviour
     public virtual void TakeDamage(int damage)
     {
         hp -= damage;
+        SoundManager.Play("hit");
         if (hp <= 0) Die();
         else StartCoroutine(FlashHurt());
     }
@@ -53,6 +56,7 @@ public abstract class Enemy : MonoBehaviour
             if (Random.value < 0.3f)
                 GameManager.Instance.SpawnRandomItem(transform.position);
         }
+        SoundManager.Play("explosion");
         // 爆発＋魂が昇る死亡エフェクト
         EffectPlayer.Play("explosion", 4, transform.position, 0.4f, 1.2f);
         EffectPlayer.Play("soul", 3, transform.position, 0.9f, 0.9f, 1.2f);
