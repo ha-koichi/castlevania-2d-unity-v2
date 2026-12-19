@@ -1,14 +1,19 @@
 using UnityEngine;
 
-// 文字列マップからステージを組み立てる（'#'地面、'P'プレイヤー、'S'スケルトン、'B'バット、'C'キャンドル、'G'ゴール、'X'ボス）
+// 文字列マップからステージを組み立てる
+// '#'地面 'P'プレイヤー 'S'スケルトン 'B'バット 'O'幽霊 'Z'ゾンビ
+// 'A'鎧騎士 'M'メデューサ頭 'C'キャンドル 'G'ゴール 'X'ボス 'H'ハート
+// アセットパック導入後は、背景パララックス・装飾・タイルもここで配置する。
+// スプライトはAssetFactory（埋め込みアセット）から取得し、
+// 取得できない場合だけInspector設定／プレースホルダにフォールバックする。
 public class LevelBuilder : MonoBehaviour
 {
-    public Sprite groundSprite, brickSprite; // 地面・予備の地面
+    public Sprite groundSprite, brickSprite; // 地面・予備の地面（フォールバック用）
     public Sprite playerSprite, skeletonSprite, batSprite; // プレイヤー・スケルトン・バット
     public Sprite candleSprite, doorSprite, bossSprite, heartSprite; // キャンドル・ゴール扉・ボス・ハート
     public GameObject playerPrefab; // プレイヤーのプレハブ（未設定可）
 
-    // ステージ1のマップ
+    // ステージ1のマップ（城門前・屋外）
     public string[] stage1Map = new string[]
     {
         "..............................",
@@ -21,37 +26,41 @@ public class LevelBuilder : MonoBehaviour
         "##############################"
     };
 
-    // ステージ2のマップ
+    // ステージ2のマップ（大広間・幽霊とゾンビ登場）
     public string[] stage2Map = new string[]
     {
         "..............................",
         "..............................",
-        ".........B....................",
+        ".........B...............O....",
         "..........................B...",
         "......C.............C.........",
-        "....S.......S......S.....G....",
+        "....S.......Z......S.....G....",
         "..........P...................",
         "##############################"
     };
 
-    // ステージ3のマップ（ボスあり）
+    // ステージ3のマップ（玉座の間・鎧騎士とメデューサ頭＋ボス）
     public string[] stage3Map = new string[]
     {
         "..............................",
         "..............................",
-        "..............................",
+        "...............M..............",
         ".........B....................",
         "......C.............C.........",
-        "....S.......S............G....",
+        "....A.......S............G....",
         "..........P...........X.......",
         "##############################"
     };
+
+    private int stageNumber = 1;
 
     private void Start() { BuildStage(); }
 
     // GameManager.stageNumberに応じたマップを生成する
     private void BuildStage()
     {
+        stageNumber = GameManager.Instance != null ? GameManager.Instance.stageNumber : 1;
+        BuildBackground();
         string[] map = GetMap();
         for (int row = 0; row < map.Length; row++)
         {
@@ -61,30 +70,223 @@ public class LevelBuilder : MonoBehaviour
                 int y = map.Length - 1 - row; // 下の行ほどyが小さい
                 switch (map[row][col])
                 {
-                    case '#': CreateObject("Ground", x, y, groundSprite != null ? groundSprite : brickSprite, false, -1f); break;
+                    case '#': CreateGround(x, y); break;
                     case 'P': SpawnPlayer(x, y); break;
-                    case 'S': GameObject skeleton = CreateObject("Skeleton", x, y, skeletonSprite, false, 1f); skeleton.AddComponent<SkeletonEnemy>(); break;
-                    case 'B': GameObject bat = CreateObject("Bat", x, y, batSprite, false, 0f); bat.AddComponent<BatEnemy>(); break;
-                    case 'C': CreateObject("Candle", x, y, candleSprite, false, -1f).AddComponent<Candle>(); break;
-                    case 'H': GameObject heart = CreateObject("Heart", x, y, heartSprite, true, -1f); heart.AddComponent<Pickup>(); break;
-                    case 'G': CreateObject("GoalDoor", x, y, doorSprite, true, -1f).AddComponent<GoalDoor>(); break;
-                    case 'X': GameObject boss = CreateObject("Boss", x, y, bossSprite, false, 1f); boss.AddComponent<BossEnemy>(); break;
+                    case 'S': SpawnEnemy<SkeletonEnemy>("Skeleton", x, y, "skeleton_walk", 4, 6f, skeletonSprite); break;
+                    case 'B': SpawnEnemy<BatEnemy>("Bat", x, y, "bat_flap", 4, 10f, batSprite, 0f); break;
+                    case 'O': SpawnEnemy<GhostEnemy>("Ghost", x, y, "ghost", 2, 3f, null, 0f); break;
+                    case 'Z': SpawnEnemy<ZombieEnemy>("Zombie", x, y, "zombie", 2, 3f, null); break;
+                    case 'A': SpawnEnemy<ArmorEnemy>("Armor", x, y, "armor", 2, 3f, null); break;
+                    case 'M': SpawnEnemy<MedusaEnemy>("Medusa", x, y, "medusa", 2, 5f, null, 0f); break;
+                    case 'C': SpawnCandle(x, y); break;
+                    case 'H': SpawnPickup(x, y, Pickup.Kind.Heart, "heart_big", heartSprite); break;
+                    case 'G': SpawnDoor(x, y); break;
+                    case 'X': SpawnBoss(x, y); break;
+                }
+            }
+        }
+        BuildDecorations(map[0].Length);
+        BuildUnderground(map[0].Length);
+    }
+
+    // ステージ番号に応じたマップを返す（GameManagerがなければステージ1）
+    private string[] GetMap() { return stageNumber == 2 ? stage2Map : stageNumber == 3 ? stage3Map : stage1Map; }
+
+    // ステージごとの背景層（屋外→大広間→玉座の間）
+    private void BuildBackground()
+    {
+        GameObject go = new GameObject("ParallaxBackground");
+        ParallaxBackground bg = go.AddComponent<ParallaxBackground>();
+        if (stageNumber == 1)
+        {
+            bg.AddLayer("bg_sky", 0.05f, -30, Color.white);
+            bg.AddLayer("bg_castle", 0.25f, -25, Color.white);
+            bg.AddLayer("bg_fence", 0.55f, -15, Color.white);
+        }
+        else if (stageNumber == 2)
+        {
+            bg.AddLayer("bg_sky", 0.05f, -30, new Color(0.35f, 0.38f, 0.5f, 1f));
+            bg.AddLayer("bg_pillars", 0.35f, -20, Color.white);
+        }
+        else
+        {
+            bg.AddLayer("bg_sky", 0.05f, -30, new Color(0.3f, 0.25f, 0.38f, 1f));
+            bg.AddLayer("bg_pillars", 0.3f, -20, new Color(0.85f, 0.7f, 0.75f, 1f));
+        }
+    }
+
+    // 地面タイル（ステージで材質が変わる）
+    private void CreateGround(int x, int y)
+    {
+        string tile = stageNumber == 1 ? "tile_stone_top"
+            : stageNumber == 2 ? "tile_marble" : "tile_brick_dark";
+        GameObject go = CreateObject("Ground", x, y,
+            FirstSprite(tile, groundSprite, brickSprite), false, -1f, -1);
+        if (stageNumber == 2)
+            go.GetComponent<SpriteRenderer>().color = new Color(0.55f, 0.6f, 0.78f, 1f);
+    }
+
+    // 地面の下を装飾タイルで埋める（カメラ下端まで、当たり判定なし）
+    // 深くなるほど暗くして立体感を出す
+    private void BuildUnderground(int width)
+    {
+        for (int x = 0; x < width; x++)
+        {
+            for (int y = -1; y >= -5; y--)
+            {
+                string tile = y == -1 && stageNumber != 3
+                    ? "tile_stone" : "tile_brick_dark";
+                GameObject go = CreateDecor(x, y, tile, -2);
+                if (go != null)
+                {
+                    float shade = 1f + y * 0.13f; // y=-1で0.87、y=-5で0.35
+                    go.GetComponent<SpriteRenderer>().color =
+                        new Color(shade, shade, shade * 1.05f, 1f);
                 }
             }
         }
     }
 
-    // ステージ番号に応じたマップを返す（GameManagerがなければステージ1）
-    private string[] GetMap() { int n = GameManager.Instance != null ? GameManager.Instance.stageNumber : 1; return n == 2 ? stage2Map : n == 3 ? stage3Map : stage1Map; }
+    // 背景装飾を一定間隔で並べる（当たり判定なし、奥に描画）
+    private void BuildDecorations(int width)
+    {
+        for (int x = 2; x < width; x++)
+        {
+            if (stageNumber == 1)
+            {
+                // 屋外：火鉢を置く
+                if (x % 7 == 2) SpawnTorch(x, 1);
+            }
+            else
+            {
+                // 屋内：柱・窓・旗・シャンデリア
+                if (x % 8 == 2)
+                {
+                    CreateDecor(x, 1, "pillar_base", -6);
+                    CreateDecor(x, 2, "pillar_mid", -6);
+                    CreateDecor(x, 3, "pillar_mid", -6);
+                    CreateDecor(x, 4, "pillar_top", -6);
+                }
+                if (x % 8 == 6)
+                    CreateDecor(x, 3, (x / 8) % 2 == 0 ? "window_lit" : "window_dark", -7);
+                if (x % 8 == 4)
+                    CreateDecor(x, 4, stageNumber == 3 ? "banner_red" : "banner_blue", -6);
+                if (x % 10 == 5)
+                {
+                    GameObject ch = CreateDecor(x, 5, "chandelier", -5);
+                    if (ch != null) ch.transform.position += Vector3.right * 0.5f;
+                }
+                if (stageNumber == 3 && x % 9 == 7)
+                    CreateDecor(x, 1, (x / 9) % 2 == 0 ? "statue" : "coffin", -4);
+                if (x % 7 == 3) SpawnTorch(x, 1);
+            }
+        }
+    }
+
+    // 装飾1個（スプライトがなければ何もしない）
+    private GameObject CreateDecor(int x, int y, string spriteName, int sortingOrder)
+    {
+        Sprite sprite = AssetFactory.Get(spriteName);
+        if (sprite == null) return null;
+        GameObject go = new GameObject("Decor_" + spriteName);
+        go.transform.position = new Vector3(x, y, 0f);
+        go.transform.SetParent(transform);
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        sr.sortingOrder = sortingOrder;
+        return go;
+    }
+
+    // 炎が揺れる火鉢
+    private void SpawnTorch(int x, int y)
+    {
+        GameObject go = CreateDecor(x, y, "torch_0", -4);
+        if (go == null) return;
+        SpriteAnimator animator = go.AddComponent<SpriteAnimator>();
+        animator.Play(AssetFactory.Frames("torch", 2), 6f);
+    }
+
+    // 敵を生成してアニメーションを付ける
+    private void SpawnEnemy<T>(string name, int x, int y, string framePrefix,
+        int frameCount, float fps, Sprite fallback, float gravity = 1f) where T : Enemy
+    {
+        Sprite[] frames = AssetFactory.Frames(framePrefix, frameCount);
+        Sprite first = frames.Length > 0 && frames[0] != null ? frames[0] : fallback;
+        GameObject go = CreateObject(name, x, y, first, false, gravity, 1);
+        go.AddComponent<T>();
+        if (frames.Length > 0 && frames[0] != null)
+        {
+            SpriteAnimator animator = go.AddComponent<SpriteAnimator>();
+            animator.Play(frames, fps);
+        }
+    }
+
+    // キャンドル（炎アニメーション付き）
+    private void SpawnCandle(int x, int y)
+    {
+        Sprite[] frames = AssetFactory.Frames("candle", 2);
+        Sprite first = frames[0] != null ? frames[0] : candleSprite;
+        GameObject go = CreateObject("Candle", x, y, first, false, -1f, 0);
+        go.AddComponent<Candle>();
+        if (frames[0] != null)
+        {
+            SpriteAnimator animator = go.AddComponent<SpriteAnimator>();
+            animator.Play(frames, 5f);
+        }
+    }
+
+    // ゴール扉
+    private void SpawnDoor(int x, int y)
+    {
+        CreateObject("GoalDoor", x, y,
+            FirstSprite("door_closed", doorSprite), true, -1f, 0)
+            .AddComponent<GoalDoor>();
+    }
+
+    // ボス（待機アニメーション付き。ジャンプ中はBossEnemyが差し替える）
+    private void SpawnBoss(int x, int y)
+    {
+        Sprite[] frames = AssetFactory.Frames("boss_idle", 2);
+        Sprite first = frames[0] != null ? frames[0] : bossSprite;
+        GameObject go = CreateObject("Boss", x, y, first, false, 1f, 1);
+        go.AddComponent<BossEnemy>();
+        if (frames[0] != null)
+        {
+            SpriteAnimator animator = go.AddComponent<SpriteAnimator>();
+            animator.Play(frames, 2f);
+        }
+    }
+
+    // アイテム配置
+    private void SpawnPickup(int x, int y, Pickup.Kind kind,
+        string spriteName, Sprite fallback)
+    {
+        GameObject go = CreateObject("Pickup", x, y,
+            FirstSprite(spriteName, fallback), true, -1f, 1);
+        Pickup pickup = go.AddComponent<Pickup>();
+        pickup.kind = kind;
+    }
+
+    // アセットパック優先、なければInspector設定を使う
+    private static Sprite FirstSprite(string assetName, params Sprite[] fallbacks)
+    {
+        Sprite sprite = AssetFactory.Get(assetName);
+        if (sprite != null) return sprite;
+        foreach (Sprite fallback in fallbacks)
+            if (fallback != null) return fallback;
+        return null;
+    }
 
     // SpriteRenderer＋BoxCollider2D付きのオブジェクトを作る（gravityが0以上ならRigidbody2Dも付ける）
-    private GameObject CreateObject(string name, int x, int y, Sprite sprite, bool isTrigger, float gravity)
+    private GameObject CreateObject(string name, int x, int y, Sprite sprite,
+        bool isTrigger, float gravity, int sortingOrder)
     {
         GameObject go = new GameObject(name);
         go.transform.position = new Vector3(x, y, 0f);
         go.transform.SetParent(transform);
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = sprite != null ? sprite : MakePlaceholder(ColorFor(name));
+        sr.sortingOrder = sortingOrder;
         BoxCollider2D col = go.AddComponent<BoxCollider2D>();
         col.isTrigger = isTrigger;
         if (gravity >= 0f) { Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = gravity; rb.freezeRotation = true; }
@@ -99,10 +301,14 @@ public class LevelBuilder : MonoBehaviour
             case "Ground": return new Color(0.45f, 0.3f, 0.15f);
             case "Skeleton": return Color.white;
             case "Bat": return new Color(0.6f, 0.4f, 0.9f);
+            case "Ghost": return new Color(0.85f, 0.9f, 1f);
+            case "Zombie": return new Color(0.4f, 0.6f, 0.35f);
+            case "Armor": return new Color(0.6f, 0.65f, 0.75f);
+            case "Medusa": return new Color(0.35f, 0.7f, 0.4f);
             case "Candle": return new Color(1f, 0.8f, 0.2f);
             case "GoalDoor": return new Color(0.2f, 0.8f, 0.4f);
             case "Boss": return new Color(0.8f, 0.1f, 0.1f);
-            case "Heart": return new Color(1f, 0.2f, 0.4f);
+            case "Pickup": return new Color(1f, 0.2f, 0.4f);
             default: return Color.gray;
         }
     }
@@ -128,7 +334,10 @@ public class LevelBuilder : MonoBehaviour
         player.tag = "Player";
         player.transform.position = pos;
         SpriteRenderer sr = player.AddComponent<SpriteRenderer>();
-        sr.sprite = playerSprite != null ? playerSprite : MakePlaceholder(Color.red);
+        Sprite idle = AssetFactory.Get("player_idle");
+        sr.sprite = idle != null ? idle
+            : playerSprite != null ? playerSprite : MakePlaceholder(Color.red);
+        sr.sortingOrder = 2;
         Rigidbody2D rb = player.AddComponent<Rigidbody2D>();
         rb.freezeRotation = true;
         player.AddComponent<BoxCollider2D>();

@@ -8,6 +8,8 @@ public class BossEnemy : Enemy
     [SerializeField] private float jumpInterval = 3f; // ジャンプ間隔（秒）
 
     private float jumpTimer; // 次のジャンプまでの残り時間
+    private SpriteAnimator animator; // 待機アニメーション
+    private bool wasGrounded = true;
 
     protected override void Awake()
     {
@@ -18,9 +20,22 @@ public class BossEnemy : Enemy
         hp = maxHp;
     }
 
-    // Startは基底に任せる（player参照をタグで探す）
+    protected override void Start()
+    {
+        base.Start(); // player参照の取得
+        animator = GetComponent<SpriteAnimator>();
+    }
+
     private void Update()
     {
+        // 空中ではジャンプ姿勢、着地で待機アニメーションに戻す
+        bool grounded = rb != null && Mathf.Abs(rb.velocity.y) < 0.1f;
+        if (animator != null && grounded != wasGrounded)
+        {
+            if (grounded) animator.Play(AssetFactory.Frames("boss_idle", 2), 2f);
+            else animator.Show(AssetFactory.Get("boss_jump"));
+        }
+        wasGrounded = grounded;
         jumpTimer += Time.deltaTime;
         if (jumpTimer < jumpInterval) return;
         jumpTimer = 0f;
@@ -28,5 +43,7 @@ public class BossEnemy : Enemy
         // プレイヤー方向へジャンプする
         float dir = player.position.x >= transform.position.x ? 1f : -1f;
         rb.velocity = new Vector2(dir * jumpSpeedX, jumpSpeedY);
+        SpriteRenderer sr = GetComponent<SpriteRenderer>();
+        if (sr != null) sr.flipX = dir < 0f;
     }
 }

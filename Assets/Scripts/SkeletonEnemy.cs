@@ -35,8 +35,7 @@ public class SkeletonEnemy : Enemy
 
         // 移動と向きの反映
         rb.velocity = new Vector2(direction * speed, rb.velocity.y);
-        Vector3 scale = transform.localScale;
-        scale.x = Mathf.Abs(scale.x) * direction;
-        transform.localScale = scale;
+        SpriteRenderer sr = GetComponent<SpriteRenderer>();
+        if (sr != null) sr.flipX = direction < 0;
     }
 }

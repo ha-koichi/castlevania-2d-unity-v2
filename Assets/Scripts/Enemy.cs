@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 // 敵の抽象基底クラス：HP管理・被ダメージ・死亡時の処理を共通化する
@@ -29,6 +30,18 @@ public abstract class Enemy : MonoBehaviour
     {
         hp -= damage;
         if (hp <= 0) Die();
+        else StartCoroutine(FlashHurt());
+    }
+
+    // 被弾時に一瞬赤く光る
+    private IEnumerator FlashHurt()
+    {
+        SpriteRenderer sr = GetComponent<SpriteRenderer>();
+        if (sr == null) yield break;
+        Color original = sr.color;
+        sr.color = new Color(1f, 0.35f, 0.35f, original.a);
+        yield return new WaitForSeconds(0.09f);
+        if (sr != null) sr.color = original;
     }
 
     // 死亡処理：スコア加算＋30%でハートドロップ＋自身を消去
@@ -38,8 +51,11 @@ public abstract class Enemy : MonoBehaviour
         {
             GameManager.Instance.AddScore(scoreValue);
             if (Random.value < 0.3f)
-                GameManager.Instance.SpawnHeart(transform.position);
+                GameManager.Instance.SpawnRandomItem(transform.position);
         }
+        // 爆発＋魂が昇る死亡エフェクト
+        EffectPlayer.Play("explosion", 4, transform.position, 0.4f, 1.2f);
+        EffectPlayer.Play("soul", 3, transform.position, 0.9f, 0.9f, 1.2f);
         Destroy(gameObject);
     }
 

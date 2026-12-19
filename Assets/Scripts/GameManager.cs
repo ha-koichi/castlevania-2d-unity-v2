@@ -82,11 +82,47 @@ public class GameManager : MonoBehaviour
         if (hud != null) hud.Refresh();
     }
 
-    // ハートをドロップする（プレハブ未設定なら何もしない）
+    // ハートをドロップする（プレハブがあればそれ、なければアセットパックから生成）
     public void SpawnHeart(Vector3 position)
     {
-        if (heartPrefab == null) return;
-        Instantiate(heartPrefab, position, Quaternion.identity);
+        if (heartPrefab != null)
+        {
+            Instantiate(heartPrefab, position, Quaternion.identity);
+            return;
+        }
+        SpawnItem(Pickup.Kind.Heart, position);
+    }
+
+    // ランダムなアイテムをドロップする（敵・キャンドル用）
+    public void SpawnRandomItem(Vector3 position)
+    {
+        float roll = Random.value;
+        Pickup.Kind kind =
+            roll < 0.40f ? Pickup.Kind.Heart :
+            roll < 0.60f ? Pickup.Kind.Coin :
+            roll < 0.72f ? Pickup.Kind.GemBlue :
+            roll < 0.82f ? Pickup.Kind.Meat :
+            roll < 0.90f ? Pickup.Kind.GemRed :
+            roll < 0.96f ? Pickup.Kind.MoneyBag :
+            roll < 0.99f ? Pickup.Kind.Cross :
+                           Pickup.Kind.Potion;
+        SpawnItem(kind, position);
+    }
+
+    // アセットパックのスプライトでアイテムを生成する
+    public void SpawnItem(Pickup.Kind kind, Vector3 position)
+    {
+        Sprite sprite = AssetFactory.Get(Pickup.SpriteNameFor(kind));
+        if (sprite == null) return;
+        GameObject go = new GameObject("Pickup_" + kind);
+        go.transform.position = position;
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        sr.sortingOrder = 1;
+        BoxCollider2D col = go.AddComponent<BoxCollider2D>();
+        col.isTrigger = true;
+        Pickup pickup = go.AddComponent<Pickup>();
+        pickup.kind = kind;
     }
 
     // ステージクリア：残り時間をボーナスに加算する
