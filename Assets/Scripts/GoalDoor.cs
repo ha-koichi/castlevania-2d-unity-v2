@@ -9,6 +9,13 @@ public class GoalDoor : MonoBehaviour
     {
         if (cleared) return;
         if (!other.CompareTag("Player")) return;
+        // ボスが生きている間は扉が開かない
+        if (BossEnemy.Instance != null)
+        {
+            if (GameManager.Instance != null)
+                GameManager.Instance.ShowMessage("月下の城主を倒さなければ開かない！");
+            return;
+        }
         cleared = true;
         // 開いた扉の絵に切り替える
         SpriteRenderer sr = GetComponent<SpriteRenderer>();

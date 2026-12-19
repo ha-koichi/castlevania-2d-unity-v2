@@ -26,6 +26,9 @@ public class PlayerController : MonoBehaviour
     private float whipAnimTimer;      // 鞭アニメーションの残り時間
     private float walkAnimTimer;      // 歩行アニメーションの経過時間
     private bool wasGrounded = true;  // 着地検出用
+    private float knockbackTimer;     // ノックバック中は入力で速度を上書きしない
+    private float subweaponCooldown;  // サブウェポンの連射防止
+    private static readonly Collider2D[] groundHits = new Collider2D[8];
 
     public int Facing => facing;      // 他スクリプトから向きを読む用
     public bool IsInvincible => invincibleTimer > 0f;
@@ -61,9 +64,20 @@ public class PlayerController : MonoBehaviour
             ? (Vector2)groundCheck.position
             : (Vector2)transform.position + Vector2.down * 0.5f;
         isGrounded = false;
-        foreach (Collider2D hit in Physics2D.OverlapCircleAll(checkPos, 0.15f, groundLayer))
+        int hitCount = Physics2D.OverlapCircleNonAlloc(
+            checkPos, 0.15f, groundHits, groundLayer);
+        for (int i = 0; i < hitCount; i++)
         {
-            if (hit.gameObject != gameObject) { isGrounded = true; break; }
+            Collider2D hit = groundHits[i];
+            if (hit == null || hit.gameObject == gameObject || hit.isTrigger)
+                continue;
+            string n = hit.gameObject.name;
+            if (n != "Ground" && n != "Platform" && n != "BreakableWall")
+                continue;
+            // すり抜け足場は落下中かつ上面付近のときだけ接地
+            if (n == "Platform" && rb.velocity.y > 0.5f) continue;
+            isGrounded = true;
+            break;
         }
 
         // 入力受付（InputManagerの軸定義に依存しないようキー直接判定）
@@ -85,7 +99,9 @@ public class PlayerController : MonoBehaviour
 
         // 鞭攻撃（XキーまたはJキー、クールダウンあり）
         whipCooldown -= Time.deltaTime;
-        if ((Input.GetKeyDown(KeyCode.X) || Input.GetKeyDown(KeyCode.J)) && whipCooldown <= 0f)
+        bool upHeld = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W);
+        if (((Input.GetKeyDown(KeyCode.X) && !upHeld) || Input.GetKeyDown(KeyCode.J))
+            && whipCooldown <= 0f)
         {
             WhipAttack();
         }
@@ -94,10 +110,12 @@ public class PlayerController : MonoBehaviour
         bool subweaponInput = Input.GetKeyDown(KeyCode.C)
             || ((Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W))
                 && Input.GetKeyDown(KeyCode.X));
-        if (subweaponInput && GameManager.Instance != null
+        subweaponCooldown -= Time.deltaTime;
+        if (subweaponInput && subweaponCooldown <= 0f && GameManager.Instance != null
             && GameManager.Instance.subweapon != SubweaponKind.None
             && GameManager.Instance.hearts > 0)
         {
+            subweaponCooldown = 0.35f;
             GameManager.Instance.AddHearts(-1);
             SubweaponProjectile.Throw(GameManager.Instance.subweapon,
                 transform.position, facing);
@@ -164,6 +182,12 @@ public class PlayerController : MonoBehaviour
 
     private void FixedUpdate()
     {
+        // ノックバック中は横速度を保持する
+        if (knockbackTimer > 0f)
+        {
+            knockbackTimer -= Time.fixedDeltaTime;
+            return;
+        }
         // 移動（しゃがみ中は速度半減）
         float speed = isCrouching ? moveSpeed * 0.5f : moveSpeed;
         rb.velocity = new Vector2(moveInput * speed, rb.velocity.y);
@@ -177,9 +201,11 @@ public class PlayerController : MonoBehaviour
         SoundManager.Play("whip");
         SpawnWhipEffect();
         Vector2 center = (Vector2)transform.position + Vector2.right * facing * 1.0f;
-        Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(1.8f, 0.8f), 0f, enemyLayer);
+        Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(1.8f, 1.3f), 0f, enemyLayer);
         foreach (Collider2D hit in hits)
         {
+            // 壁の向こう側には当たらない
+            if (IsBlockedByWall(hit.transform.position)) continue;
             Enemy enemy = hit.GetComponent<Enemy>();
             if (enemy != null)
             {
@@ -332,10 +358,28 @@ public class PlayerController : MonoBehaviour
         return sparkSprite;
     }
 
+    // 対象との間に地形の壁があるか
+    private bool IsBlockedByWall(Vector3 targetPos)
+    {
+        Vector2 origin = transform.position;
+        Vector2 delta = (Vector2)targetPos - origin;
+        RaycastHit2D[] hits = Physics2D.RaycastAll(
+            origin, delta.normalized, delta.magnitude);
+        foreach (RaycastHit2D hit in hits)
+        {
+            if (hit.collider == null || hit.collider.isTrigger) continue;
+            string n = hit.collider.gameObject.name;
+            if (n == "Ground" || n == "StageWall") return true;
+        }
+        return false;
+    }
+
     // 被弾処理：無敵中は無効、ノックバック＋1秒無敵＋HP減少
     public void TakeDamage(int damage, Vector2 sourcePosition)
     {
         if (IsInvincible) return;
+        if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
+        knockbackTimer = 0.25f;
         float dir = transform.position.x < sourcePosition.x ? -1f : 1f;
         rb.velocity = new Vector2(dir * 6f, 5f);
         invincibleTimer = 1f;

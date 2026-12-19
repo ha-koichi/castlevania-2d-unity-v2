@@ -19,7 +19,7 @@ public class HUDManager : MonoBehaviour
     private Text overlayBody;      // オーバーレイ本文
     private GameObject bossBarRoot; // ボスHPバー
     private Image bossFill;
-    private BossEnemy bossCache;
+    private string lastOverlayKey = ""; // オーバーレイ文の再設定防止
 
     // v2: Inspector未設定でもPlay時にHUDを自動生成する（Canvas/Text/HPバーを作る）
     private void Awake()
@@ -234,12 +234,12 @@ public class HUDManager : MonoBehaviour
     private void RefreshBossBar()
     {
         if (bossBarRoot == null) return;
-        if (bossCache == null) bossCache = FindObjectOfType<BossEnemy>();
-        bool show = bossCache != null;
+        BossEnemy boss = BossEnemy.Instance;
+        bool show = boss != null && boss.IsAggro;
         bossBarRoot.SetActive(show);
         if (show && bossFill != null)
-            bossFill.fillAmount = bossCache.MaxHp > 0
-                ? (float)bossCache.Hp / bossCache.MaxHp : 0f;
+            bossFill.fillAmount = boss.MaxHp > 0
+                ? (float)boss.Hp / boss.MaxHp : 0f;
     }
 
     // 状態に応じたオーバーレイ表示
@@ -248,13 +248,18 @@ public class HUDManager : MonoBehaviour
         if (overlay == null) return;
         bool show = gm.state != GameManager.GameState.Playing;
         overlay.SetActive(show);
-        if (!show) return;
+        if (!show) { lastOverlayKey = ""; return; }
+        string key = gm.state + ":" + gm.score + ":" + gm.UnlockedStage;
+        if (key == lastOverlayKey) return;
+        lastOverlayKey = key;
         bool isTitle = gm.state == GameManager.GameState.Title;
         if (overlayLogo != null) overlayLogo.enabled = isTitle;
         switch (gm.state)
         {
             case GameManager.GameState.Title:
-                overlayTitle.text = "";
+                // ロゴが無い場合のフォールバック
+                overlayTitle.text = overlayLogo != null && overlayLogo.sprite != null
+                    ? "" : "月下の城";
                 overlayBody.text =
                     "ENTER / クリック でスタート\n"
                     + "解放済みステージ: 1〜" + gm.UnlockedStage
@@ -264,7 +269,8 @@ public class HUDManager : MonoBehaviour
             case GameManager.GameState.StageClear:
                 overlayTitle.text = "STAGE CLEAR!";
                 overlayBody.text = "スコア " + gm.score
-                    + "\n次のステージへ進みます…";
+                    + (gm.stageNumber >= GameManager.MaxStage
+                        ? "\n城に朝が来る…" : "\n次のステージへ進みます…");
                 break;
             case GameManager.GameState.GameOver:
                 overlayTitle.text = "GAME OVER";

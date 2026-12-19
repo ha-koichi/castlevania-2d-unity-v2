@@ -16,10 +16,20 @@ public class ZombieEnemy : Enemy
 
     private void FixedUpdate()
     {
-        if (player == null || rb == null) return;
+        if (rb == null) return;
+        if (!PlayerInRange(10f))
+        {
+            rb.velocity = new Vector2(0f, rb.velocity.y);
+            return;
+        }
         float dir = player.position.x >= transform.position.x ? 1f : -1f;
-        rb.velocity = new Vector2(dir * speed, rb.velocity.y);
-        SpriteRenderer sr = GetComponent<SpriteRenderer>();
+        // 崖の手前では止まる（穴に落ち続けない）
+        int dirInt = dir > 0f ? 1 : -1;
+        if (IsCliffAhead(dirInt) && !IsWallAhead(dirInt))
+            rb.velocity = new Vector2(0f, rb.velocity.y);
+        else
+            rb.velocity = new Vector2(dir * speed, rb.velocity.y);
         if (sr != null) sr.flipX = dir < 0f;
     }
+    private void Update() { CheckFall(); }
 }

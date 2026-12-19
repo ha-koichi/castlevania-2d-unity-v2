@@ -13,10 +13,13 @@ public abstract class Enemy : MonoBehaviour
     public int MaxHp { get { return maxHp; } }
     protected Rigidbody2D rb;       // 移動用
     protected Transform player;     // プレイヤーへの参照
+    protected SpriteRenderer sr;    // 描画（キャッシュ）
+    private bool dead;              // 死亡処理の二重実行防止
 
     protected virtual void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
+        sr = GetComponent<SpriteRenderer>();
         hp = maxHp;
     }
 
@@ -30,6 +33,7 @@ public abstract class Enemy : MonoBehaviour
     // ダメージを受ける。HPが0以下になったら死亡する
     public virtual void TakeDamage(int damage)
     {
+        if (dead) return;
         hp -= damage;
         SoundManager.Play("hit");
         if (hp <= 0) Die();
@@ -37,19 +41,23 @@ public abstract class Enemy : MonoBehaviour
     }
 
     // 被弾時に一瞬赤く光る
+    private int flashToken;
     private IEnumerator FlashHurt()
     {
-        SpriteRenderer sr = GetComponent<SpriteRenderer>();
         if (sr == null) yield break;
+        int token = ++flashToken;
         Color original = sr.color;
         sr.color = new Color(1f, 0.35f, 0.35f, original.a);
         yield return new WaitForSeconds(0.09f);
-        if (sr != null) sr.color = original;
+        // 重なったフラッシュのうち最後のものだけ色を戻す
+        if (sr != null && token == flashToken) sr.color = original;
     }
 
     // 死亡処理：スコア加算＋30%でハートドロップ＋自身を消去
     protected virtual void Die()
     {
+        if (dead) return;
+        dead = true;
         if (GameManager.Instance != null)
         {
             GameManager.Instance.AddScore(scoreValue);
@@ -77,8 +85,69 @@ public abstract class Enemy : MonoBehaviour
         TryDamagePlayer(collision.gameObject);
     }
 
+    // 重なり続けても無敵明けに再ダメージ（敵の中で安全にならない）
+    private void OnCollisionStay2D(Collision2D collision)
+    {
+        TryDamagePlayer(collision.gameObject);
+    }
+
     private void OnTriggerEnter2D(Collider2D other)
     {
         TryDamagePlayer(other.gameObject);
+    }
+
+    private void OnTriggerStay2D(Collider2D other)
+    {
+        TryDamagePlayer(other.gameObject);
+    }
+
+    // 地形（地面・足場・壊せる壁）かどうか。レイ判定の誤認防止用
+    protected static bool IsTerrain(Collider2D col)
+    {
+        if (col == null || col.isTrigger) return false;
+        string n = col.gameObject.name;
+        return n == "Ground" || n == "Platform" || n == "BreakableWall"
+            || n == "StageWall";
+    }
+
+    // 前方に壁があるか（自分・敵・トリガーは無視）
+    protected bool IsWallAhead(int direction)
+    {
+        Vector2 origin = (Vector2)transform.position
+            + Vector2.right * direction * 0.55f + Vector2.up * 0.1f;
+        RaycastHit2D[] hits = Physics2D.RaycastAll(
+            origin, Vector2.right * direction, 0.25f);
+        foreach (RaycastHit2D hit in hits)
+            if (IsTerrain(hit.collider)) return true;
+        return false;
+    }
+
+    // 前方下に地面がない（崖）か
+    protected bool IsCliffAhead(int direction)
+    {
+        Vector2 origin = (Vector2)transform.position
+            + Vector2.right * direction * 0.65f;
+        RaycastHit2D[] hits = Physics2D.RaycastAll(origin, Vector2.down, 1.1f);
+        foreach (RaycastHit2D hit in hits)
+            if (IsTerrain(hit.collider)) return false;
+        return true;
+    }
+
+    // プレイヤーが反応範囲内か（全域アグロ防止）
+    protected bool PlayerInRange(float range)
+    {
+        if (player == null)
+        {
+            GameObject playerObj = GameObject.FindWithTag("Player");
+            if (playerObj != null) player = playerObj.transform;
+        }
+        return player != null
+            && Vector2.Distance(transform.position, player.position) <= range;
+    }
+
+    // 穴に落ちた敵は消す（ボスは上書きして復帰させる）
+    protected void CheckFall()
+    {
+        if (transform.position.y < -8f) Destroy(gameObject);
     }
 }

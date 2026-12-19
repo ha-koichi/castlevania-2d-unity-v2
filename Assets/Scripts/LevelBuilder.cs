@@ -5,6 +5,7 @@ using UnityEngine;
 // 'A'鎧騎士 'M'メデューサ頭 'R'蜘蛛 'L'小鬼 'C'キャンドル 'G'ゴール 'X'ボス 'H'ハート
 // '='すり抜け足場 '^'トゲ 'W'壊せる壁 'T'宝箱 'F'チェックポイント旗
 // アセットパック導入後は、背景パララックス・装飾・タイルもここで配置する。
+// マップはコードが正（publicにするとシーン保存値が上書きしてしまうためprivate）。
 // スプライトはAssetFactory（埋め込みアセット）から取得し、
 // 取得できない場合だけInspector設定／プレースホルダにフォールバックする。
 public class LevelBuilder : MonoBehaviour
@@ -15,7 +16,7 @@ public class LevelBuilder : MonoBehaviour
     public GameObject playerPrefab; // プレイヤーのプレハブ（未設定可）
 
     // ステージ1のマップ（城門前・屋外）
-    public string[] stage1Map = new string[]
+    private string[] stage1Map = new string[]
     {
         "..............................",
         "..............................",
@@ -28,46 +29,46 @@ public class LevelBuilder : MonoBehaviour
     };
 
     // ステージ2のマップ（大広間・幽霊とゾンビ登場）
-    public string[] stage2Map = new string[]
+    private string[] stage2Map = new string[]
     {
         "..............................",
         "..............................",
         ".........B...............O....",
         "..........................B...",
         "......C.............C.........",
-        "....S.......Z...L..S.....G....",
-        "..........P...................",
+        "..............................",
+        "....S.....P.Z...L..S.....G....",
         "##############################"
     };
 
     // ステージ3のマップ（玉座の間・鎧騎士とメデューサ頭＋ボス）
-    public string[] stage3Map = new string[]
+    private string[] stage3Map = new string[]
     {
         "..............................",
         "..............................",
         "...............M..............",
         ".........B....................",
         "......C.............C.........",
-        "....A.......S............G....",
-        "..........P...........X.......",
+        "..............................",
+        "....A.....P.S........X...G....",
         "##############################"
     };
 
     // ステージ4のマップ（地下墓地・穴と足場、壊せる壁の奥に秘密）
-    public string[] stage4Map = new string[]
+    private string[] stage4Map = new string[]
     {
         "..............................W.....",
         ".....................R........W.....",
         "...................C..M...O...W..C..",
-        ".......C........O.===.........=====",
+        ".......C........O.===.........=====.",
         "......===...........................",
-        ".....C......===......F..====........",
-        "..P......Z..........Z........T....G.",
+        ".....C......===.........====........",
+        "..P......Z..........Z..F.....T....G.",
         "############...##^^#####....########"
     };
 
     // ステージ5のマップ（時計塔・足場を登って壁を越え、玉座で最終決戦）
-    public string[] stage5Map = new string[]
+    private string[] stage5Map = new string[]
     {
         "..............C.....................",
         ".............===.B....R.............",
@@ -75,7 +76,7 @@ public class LevelBuilder : MonoBehaviour
         ".........===........#...............",
         "....................#...............",
         "....C===....B.......#......C........",
-        "..P.....S...........#FS.A.....X..G.",
+        "..P.....S...........#S.A..F..X..G...",
         "#########^^^########################"
     };
 
@@ -83,6 +84,8 @@ public class LevelBuilder : MonoBehaviour
 
     // 落下時の復帰地点とステージ幅（他スクリプトから参照）
     public static Vector3 RespawnPoint = new Vector3(2f, 2f, 0f);
+    public static int CheckpointStage = -1; // チェックポイント到達済みステージ
+    public static Vector3 CheckpointPoint;  // その復帰地点
     public static int StageWidth = 30;
 
     private void Awake()
@@ -131,8 +134,9 @@ public class LevelBuilder : MonoBehaviour
                 }
             }
         }
-        BuildDecorations(map[0].Length);
-        BuildUnderground(map[0].Length);
+        BuildDecorations(map);
+        BuildUnderground(map);
+        BuildEdgeWalls(map[0].Length);
     }
 
     // ステージ番号に応じたマップを返す（GameManagerがなければステージ1）
@@ -201,10 +205,13 @@ public class LevelBuilder : MonoBehaviour
 
     // 地面の下を装飾タイルで埋める（カメラ下端まで、当たり判定なし）
     // 深くなるほど暗くして立体感を出す
-    private void BuildUnderground(int width)
+    private void BuildUnderground(string[] map)
     {
-        for (int x = 0; x < width; x++)
+        string groundRow = map[map.Length - 1];
+        for (int x = 0; x < groundRow.Length; x++)
         {
+            // 穴の下は埋めない（床に見えて落下する理不尽を防ぐ）
+            if (groundRow[x] != '#' && groundRow[x] != '^') continue;
             for (int y = -1; y >= -5; y--)
             {
                 string tile = y == -1 && stageNumber != 3
@@ -221,21 +228,25 @@ public class LevelBuilder : MonoBehaviour
     }
 
     // 背景装飾を一定間隔で並べる（当たり判定なし、奥に描画）
-    private void BuildDecorations(int width)
+    private void BuildDecorations(string[] map)
     {
+        int width = map[0].Length;
+        string groundRow = map[map.Length - 1];
         for (int x = 2; x < width; x++)
         {
+            // 地面がない列（穴・トゲ）には床置き装飾を置かない
+            bool hasGround = x < groundRow.Length && groundRow[x] == '#';
             if (stageNumber == 1)
             {
                 // 屋外：火鉢を置く
-                if (x % 7 == 2) SpawnTorch(x, 1);
+                if (x % 7 == 2 && hasGround) SpawnTorch(x, 1);
             }
             else
             {
                 // 屋内：柱・窓・旗・シャンデリア
                 if (x % 8 == 2)
                 {
-                    CreateDecor(x, 1, "pillar_base", -6);
+                    if (hasGround) CreateDecor(x, 1, "pillar_base", -6);
                     CreateDecor(x, 2, "pillar_mid", -6);
                     CreateDecor(x, 3, "pillar_mid", -6);
                     CreateDecor(x, 4, "pillar_top", -6);
@@ -249,9 +260,9 @@ public class LevelBuilder : MonoBehaviour
                     GameObject ch = CreateDecor(x, 5, "chandelier", -5);
                     if (ch != null) ch.transform.position += Vector3.right * 0.5f;
                 }
-                if ((stageNumber == 3 || stageNumber == 4) && x % 9 == 7)
+                if ((stageNumber == 3 || stageNumber == 4) && x % 9 == 7 && hasGround)
                     CreateDecor(x, 1, (x / 9) % 2 == 0 ? "statue" : "coffin", -4);
-                if (x % 7 == 3) SpawnTorch(x, 1);
+                if (x % 7 == 3 && hasGround) SpawnTorch(x, 1);
             }
         }
     }
@@ -277,6 +288,19 @@ public class LevelBuilder : MonoBehaviour
         col.size = new Vector2(0.9f, 1.3f);
         col.offset = new Vector2(0f, 0.25f);
         go.AddComponent<Spikes>();
+    }
+
+    // ステージ左右端の見えない壁（落下・ゴール飛び越し防止）
+    private void BuildEdgeWalls(int width)
+    {
+        foreach (int x in new int[] { -1, width })
+        {
+            GameObject go = new GameObject("StageWall");
+            go.transform.position = new Vector3(x, 4f, 0f);
+            go.transform.SetParent(transform);
+            BoxCollider2D col = go.AddComponent<BoxCollider2D>();
+            col.size = new Vector2(1f, 14f);
+        }
     }
 
     // 装飾1個（スプライトがなければ何もしない）
@@ -308,7 +332,10 @@ public class LevelBuilder : MonoBehaviour
     {
         Sprite[] frames = AssetFactory.Frames(framePrefix, frameCount);
         Sprite first = frames.Length > 0 && frames[0] != null ? frames[0] : fallback;
-        GameObject go = CreateObject(name, x, y, first, false, gravity, 1);
+        // 飛行敵はトリガー化して壁・地面・敵と物理的にぶつからない
+        bool flying = name == "Bat" || name == "Ghost"
+            || name == "Medusa" || name == "Spider";
+        GameObject go = CreateObject(name, x, y, first, flying, gravity, 1);
         go.AddComponent<T>();
         if (frames.Length > 0 && frames[0] != null)
         {
@@ -322,7 +349,7 @@ public class LevelBuilder : MonoBehaviour
     {
         Sprite[] frames = AssetFactory.Frames("candle", 2);
         Sprite first = frames[0] != null ? frames[0] : candleSprite;
-        GameObject go = CreateObject("Candle", x, y, first, false, -1f, 0);
+        GameObject go = CreateObject("Candle", x, y, first, true, -1f, 0);
         go.AddComponent<Candle>();
         if (frames[0] != null)
         {
@@ -334,9 +361,12 @@ public class LevelBuilder : MonoBehaviour
     // ゴール扉
     private void SpawnDoor(int x, int y)
     {
-        CreateObject("GoalDoor", x, y,
-            FirstSprite("door_closed", doorSprite), true, -1f, 0)
-            .AddComponent<GoalDoor>();
+        GameObject go = CreateObject("GoalDoor", x, y,
+            FirstSprite("door_closed", doorSprite), true, -1f, 0);
+        BoxCollider2D col = go.GetComponent<BoxCollider2D>();
+        col.size = new Vector2(1.2f, 2f);
+        col.offset = new Vector2(0f, 0.4f);
+        go.AddComponent<GoalDoor>();
     }
 
     // ボス（待機アニメーション付き。ジャンプ中はBossEnemyが差し替える）
@@ -345,6 +375,12 @@ public class LevelBuilder : MonoBehaviour
         Sprite[] frames = AssetFactory.Frames("boss_idle", 2);
         Sprite first = frames[0] != null ? frames[0] : bossSprite;
         GameObject go = CreateObject("Boss", x, y, first, false, 1f, 1);
+        // スプライト2ユニットに合わせた判定（足元は地面上面に一致）
+        BoxCollider2D bossCol = go.GetComponent<BoxCollider2D>();
+        bossCol.size = new Vector2(1.2f, 1.9f);
+        bossCol.offset = new Vector2(0f, 0.45f);
+        Rigidbody2D bossRb = go.GetComponent<Rigidbody2D>();
+        if (bossRb != null) bossRb.mass = 10f; // プレイヤーに押されない
         go.AddComponent<BossEnemy>();
         if (frames[0] != null)
         {
@@ -368,6 +404,7 @@ public class LevelBuilder : MonoBehaviour
     {
         Sprite sprite = AssetFactory.Get(assetName);
         if (sprite != null) return sprite;
+        if (fallbacks == null) return null;
         foreach (Sprite fallback in fallbacks)
             if (fallback != null) return fallback;
         return null;
@@ -385,7 +422,7 @@ public class LevelBuilder : MonoBehaviour
         sr.sortingOrder = sortingOrder;
         BoxCollider2D col = go.AddComponent<BoxCollider2D>();
         col.isTrigger = isTrigger;
-        if (gravity >= 0f) { Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = gravity; rb.freezeRotation = true; }
+        if (gravity >= 0f) { Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = gravity; rb.freezeRotation = true; rb.interpolation = RigidbodyInterpolation2D.Interpolate; }
         return go;
     }
 
@@ -427,7 +464,16 @@ public class LevelBuilder : MonoBehaviour
     private void SpawnPlayer(int x, int y)
     {
         Vector3 pos = new Vector3(x, y, 0f);
-        RespawnPoint = pos + Vector3.up * 0.5f;
+        // 同じステージでチェックポイント到達済みならそこから再開する
+        if (CheckpointStage == stageNumber)
+        {
+            pos = CheckpointPoint;
+            RespawnPoint = CheckpointPoint;
+        }
+        else
+        {
+            RespawnPoint = pos + Vector3.up * 0.5f;
+        }
         if (playerPrefab != null) { GameObject go = Instantiate(playerPrefab, pos, Quaternion.identity); go.tag = "Player"; return; }
         GameObject player = new GameObject("Player");
         player.tag = "Player";
@@ -439,6 +485,7 @@ public class LevelBuilder : MonoBehaviour
         sr.sortingOrder = 2;
         Rigidbody2D rb = player.AddComponent<Rigidbody2D>();
         rb.freezeRotation = true;
+        rb.interpolation = RigidbodyInterpolation2D.Interpolate;
         player.AddComponent<BoxCollider2D>();
         player.AddComponent<PlayerController>();
     }

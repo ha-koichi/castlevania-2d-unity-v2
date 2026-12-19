@@ -21,6 +21,7 @@ public class SkeletonEnemy : Enemy
 
     private void Update()
     {
+        CheckFall();
         // プレイヤーが近ければ骨を投げる
         throwTimer -= Time.deltaTime;
         if (throwTimer > 0f || player == null) return;
@@ -34,22 +35,11 @@ public class SkeletonEnemy : Enemy
 
     private void FixedUpdate()
     {
-        // 壁チェック：前方に地面（壁）があれば反転
-        Vector2 origin = (Vector2)transform.position + Vector2.up * 0.2f;
-        RaycastHit2D wallHit = Physics2D.Raycast(
-            origin, Vector2.right * direction, 0.5f, groundLayer);
-
-        // 崖チェック：前方下に地面がなければ反転
-        Vector2 cliffOrigin = (Vector2)transform.position
-            + Vector2.right * direction * 0.5f + Vector2.down * 0.2f;
-        RaycastHit2D cliffHit = Physics2D.Raycast(cliffOrigin, Vector2.down, 1f, groundLayer);
-
-        if (wallHit.collider != null || cliffHit.collider == null)
+        if (rb == null) return;
+        // 壁・崖チェック（地形だけを対象にし、自分自身は無視する）
+        if (IsWallAhead(direction) || IsCliffAhead(direction))
             direction *= -1;
-
-        // 移動と向きの反映
         rb.velocity = new Vector2(direction * speed, rb.velocity.y);
-        SpriteRenderer sr = GetComponent<SpriteRenderer>();
         if (sr != null) sr.flipX = direction < 0;
     }
 }

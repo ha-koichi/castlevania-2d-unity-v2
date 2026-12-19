@@ -5,7 +5,7 @@ public class Pickup : MonoBehaviour
 {
     public enum Kind
     {
-        Heart,    // HP+4
+        Heart,    // HP+2＋弾薬1
         Score,    // 旧互換（200点）
         Coin,     // 100点
         GemRed,   // 500点
@@ -23,6 +23,8 @@ public class Pickup : MonoBehaviour
 
     private Vector3 basePosition;
     private float elapsed;
+    private float lifeTimer;
+    private bool landed;
 
     // 種類に対応するアセット名
     public static string SpriteNameFor(Kind kind)
@@ -49,9 +51,36 @@ public class Pickup : MonoBehaviour
         elapsed = Random.value * Mathf.PI * 2f; // 位相をずらして一斉に揺れないように
     }
 
+    // 地面があるか（落下停止判定）
+    private bool HasGroundBelow()
+    {
+        RaycastHit2D[] hits = Physics2D.RaycastAll(
+            transform.position, Vector2.down, 0.6f);
+        foreach (RaycastHit2D hit in hits)
+        {
+            if (hit.collider == null || hit.collider.isTrigger) continue;
+            string n = hit.collider.gameObject.name;
+            if (n == "Ground" || n == "Platform" || n == "BreakableWall")
+                return true;
+        }
+        return false;
+    }
+
     private void Update()
     {
         elapsed += Time.deltaTime;
+        lifeTimer += Time.deltaTime;
+        if (lifeTimer > 14f) { Destroy(gameObject); return; } // 放置アイテムは消える
+        // 空中ドロップは地面まで落ちてから漂う
+        if (!landed)
+        {
+            if (HasGroundBelow() || basePosition.y <= 1.2f) landed = true;
+            else
+            {
+                basePosition += Vector3.down * (2.6f * Time.deltaTime);
+                if (basePosition.y < 1.2f) basePosition.y = 1.2f;
+            }
+        }
         transform.position = basePosition
             + Vector3.up * (Mathf.Sin(elapsed * 3f) * 0.12f);
         float squeeze = 0.75f + 0.25f * Mathf.Abs(Mathf.Cos(elapsed * 2.4f));
@@ -63,7 +92,7 @@ public class Pickup : MonoBehaviour
     {
         if (!other.CompareTag("Player")) return;
         GameManager gm = GameManager.Instance;
-        if (gm == null) return;
+        if (gm == null || !gm.IsPlaying) return;
         switch (kind)
         {
             case Kind.Heart: Heal(gm, 2); gm.AddHearts(1); break;
