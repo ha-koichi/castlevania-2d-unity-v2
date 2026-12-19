@@ -20,7 +20,7 @@ public class BossEnemy : Enemy
     {
         base.Awake();
         // 最終ステージのボスは強化版
-        maxHp = GameManager.Instance != null && GameManager.Instance.stageNumber >= 5 ? 32 : 20;
+        maxHp = GameManager.Instance != null && GameManager.Instance.stageNumber >= 5 ? 26 : 16;
         scoreValue = 1000;
         contactDamage = 2;
         hp = maxHp;
