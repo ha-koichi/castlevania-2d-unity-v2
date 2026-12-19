@@ -8,7 +8,7 @@ public class ZombieEnemy : Enemy
     protected override void Awake()
     {
         base.Awake();
-        maxHp = 5;
+        maxHp = 4;
         scoreValue = 200;
         contactDamage = 2;
         hp = maxHp;

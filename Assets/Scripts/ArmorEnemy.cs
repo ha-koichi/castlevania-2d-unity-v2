@@ -11,7 +11,7 @@ public class ArmorEnemy : Enemy
     protected override void Awake()
     {
         base.Awake();
-        maxHp = 8;
+        maxHp = 6;
         scoreValue = 400;
         contactDamage = 3;
         hp = maxHp;

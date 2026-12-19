@@ -20,7 +20,7 @@ public class GameManager : MonoBehaviour
     public int hp;              // 現在HP
     public int score;           // スコア
     public int lives = 3;       // 残機
-    public float timeLeft = 300f; // 制限時間（秒）
+    public float timeLeft = 150f; // 制限時間（秒）
     public int stageNumber = 1; // ステージ番号（1〜5）
     public int hearts = 5;      // サブウェポンの弾薬
     public SubweaponKind subweapon = SubweaponKind.None; // 装備中サブウェポン
@@ -246,7 +246,7 @@ public class GameManager : MonoBehaviour
         hearts = 5 + (loop - 1) * 3; // 周回ボーナス
         damageTakenThisStage = false;
         subweapon = SubweaponKind.None;
-        timeLeft = 300f;
+        timeLeft = 150f;
         state = GameState.Playing;
         Time.timeScale = 1f;
         SoundManager.Play("select");
@@ -261,7 +261,7 @@ public class GameManager : MonoBehaviour
         lives = 3;
         hp = maxHp;
         hearts = Mathf.Max(hearts, 5);
-        timeLeft = 300f;
+        timeLeft = 150f;
         state = GameState.Playing;
         Time.timeScale = 1f;
         SoundManager.PlayBgm(stageNumber);
@@ -349,8 +349,8 @@ public class GameManager : MonoBehaviour
         float roll = Random.value;
         Pickup.Kind kind =
             roll < 0.34f ? Pickup.Kind.Heart :
-            roll < 0.52f ? Pickup.Kind.Coin :
-            roll < 0.62f ? Pickup.Kind.GemBlue :
+            roll < 0.56f ? Pickup.Kind.Coin :
+            roll < 0.66f ? Pickup.Kind.GemBlue :
             roll < 0.72f ? Pickup.Kind.Meat :
             roll < 0.80f ? Pickup.Kind.Axe :
             roll < 0.88f ? Pickup.Kind.HolyWater :
@@ -446,7 +446,7 @@ public class GameManager : MonoBehaviour
     {
         score = scoreAtStageStart;
         hp = maxHp;
-        timeLeft = 300f;
+        timeLeft = 150f;
         state = GameState.Playing;
         Time.timeScale = 1f;
         SoundManager.PlayBgm(stageNumber);
