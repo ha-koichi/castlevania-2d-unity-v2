@@ -13,6 +13,7 @@ public class Candle : MonoBehaviour
         hp -= damage;
         if (hp > 0) return;
         broken = true;
+        Achievements.Increment("candles", 50, "candles_50");
         if (GameManager.Instance != null)
         {
             GameManager.Instance.AddScore(50);

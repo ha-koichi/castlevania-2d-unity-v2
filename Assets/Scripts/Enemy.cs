@@ -23,8 +23,19 @@ public abstract class Enemy : MonoBehaviour
         hp = maxHp;
     }
 
+    private bool scaled;
     protected virtual void Start()
     {
+        // 難易度・周回による強化（サブクラスのAwakeで決まった値へ適用）
+        if (!scaled && GameManager.Instance != null)
+        {
+            scaled = true;
+            maxHp = Mathf.Max(1, Mathf.RoundToInt(
+                maxHp * GameManager.Instance.EnemyHpMultiplier));
+            hp = maxHp;
+            contactDamage = Mathf.Max(1,
+                contactDamage + GameManager.Instance.EnemyDamageBonus);
+        }
         // プレイヤーをタグで探す（いなければnullのまま）
         GameObject playerObj = GameObject.FindWithTag("Player");
         if (playerObj != null) player = playerObj.transform;
@@ -60,6 +71,7 @@ public abstract class Enemy : MonoBehaviour
     {
         if (dead) return;
         dead = true;
+        Achievements.IncrementKills();
         if (GameManager.Instance != null)
         {
             GameManager.Instance.AddScore(scoreValue);

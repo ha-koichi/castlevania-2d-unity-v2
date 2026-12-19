@@ -17,6 +17,7 @@ public class TreasureChest : MonoBehaviour
         if (sr != null && open != null) sr.sprite = open;
         SoundManager.Play("pickup");
         JuiceEffects.Burst(transform.position, new Color(1f, 0.85f, 0.3f), 20, 3.5f);
+        Achievements.Unlock("chest");
         if (GameManager.Instance != null)
         {
             GameManager.Instance.AddScore(1000);

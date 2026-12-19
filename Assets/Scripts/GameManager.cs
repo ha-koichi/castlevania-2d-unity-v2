@@ -33,6 +33,53 @@ public class GameManager : MonoBehaviour
     private int cachedUnlocked = -1;
     private int cachedHighScore = -1;
 
+    // 難易度（0=EASY, 1=NORMAL, 2=HARD）と周回
+    public int difficulty = 1;
+    public int loop = 1;              // 現在の周回（1始まり）
+    public bool showAchievements;     // タイトルで実績一覧を表示中
+    public bool damageTakenThisStage; // 無傷クリア判定用
+
+    public string DifficultyName
+    {
+        get { return difficulty == 0 ? "EASY" : difficulty == 2 ? "HARD" : "NORMAL"; }
+    }
+
+    // 解放済みの最大周回（クリアするたびに増える）
+    public int MaxLoop
+    {
+        get { return Mathf.Max(1, PlayerPrefs.GetInt("maxLoop", 1)); }
+    }
+
+    // 敵HP倍率：難易度×周回
+    public float EnemyHpMultiplier
+    {
+        get
+        {
+            float diff = difficulty == 0 ? 0.7f : difficulty == 2 ? 1.5f : 1f;
+            return diff * (1f + 0.25f * (loop - 1));
+        }
+    }
+
+    // 敵接触ダメージ加算
+    public int EnemyDamageBonus
+    {
+        get
+        {
+            int diff = difficulty == 0 ? -1 : difficulty == 2 ? 1 : 0;
+            return diff + (loop >= 3 ? 1 : 0);
+        }
+    }
+
+    // スコア倍率
+    public float ScoreMultiplier
+    {
+        get
+        {
+            float diff = difficulty == 0 ? 0.8f : difficulty == 2 ? 1.5f : 1f;
+            return diff * (1f + 0.2f * (loop - 1));
+        }
+    }
+
     public bool IsPlaying { get { return state == GameState.Playing; } }
     public bool IsStageCleared { get { return state == GameState.StageClear; } }
     public bool IsGameOver { get { return state == GameState.GameOver; } }
@@ -102,6 +149,8 @@ public class GameManager : MonoBehaviour
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        difficulty = Mathf.Clamp(PlayerPrefs.GetInt("difficulty", 1), 0, 2);
+        loop = Mathf.Clamp(PlayerPrefs.GetInt("loop", 1), 1, MaxLoop);
         hp = maxHp;
         if (hud == null) hud = FindObjectOfType<HUDManager>();
         // 初回はタイトル画面、再読み込み後はそのままプレイ
@@ -127,6 +176,28 @@ public class GameManager : MonoBehaviour
         switch (state)
         {
             case GameState.Title:
+                if (Input.GetKeyDown(KeyCode.D))
+                {
+                    difficulty = (difficulty + 1) % 3;
+                    PlayerPrefs.SetInt("difficulty", difficulty);
+                    PlayerPrefs.Save();
+                    SoundManager.Play("select");
+                    if (hud != null) hud.Refresh();
+                }
+                if (Input.GetKeyDown(KeyCode.L))
+                {
+                    loop = loop >= MaxLoop ? 1 : loop + 1;
+                    PlayerPrefs.SetInt("loop", loop);
+                    PlayerPrefs.Save();
+                    SoundManager.Play("select");
+                    if (hud != null) hud.Refresh();
+                }
+                if (Input.GetKeyDown(KeyCode.A))
+                {
+                    showAchievements = !showAchievements;
+                    SoundManager.Play("select");
+                    if (hud != null) hud.Refresh();
+                }
                 // Enter／クリックでステージ1、数字キーで解放済みステージから開始
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space)
                     || Input.GetMouseButtonDown(0))
@@ -172,7 +243,8 @@ public class GameManager : MonoBehaviour
         scoreAtStageStart = 0;
         lives = 3;
         hp = maxHp;
-        hearts = 5;
+        hearts = 5 + (loop - 1) * 3; // 周回ボーナス
+        damageTakenThisStage = false;
         subweapon = SubweaponKind.None;
         timeLeft = 300f;
         state = GameState.Playing;
@@ -217,7 +289,8 @@ public class GameManager : MonoBehaviour
     // スコア加算
     public void AddScore(int value)
     {
-        score += value;
+        score += Mathf.RoundToInt(value * ScoreMultiplier);
+        if (score >= 10000) Achievements.Unlock("score_10000");
         if (hud != null) hud.Refresh();
     }
 
@@ -319,6 +392,8 @@ public class GameManager : MonoBehaviour
             PlayerPrefs.SetInt("unlockedStage", unlocked);
             PlayerPrefs.Save();
         }
+        if (stageNumber == 1) Achievements.Unlock("first_clear");
+        if (!damageTakenThisStage) Achievements.Unlock("no_damage");
         SoundManager.StopBgm();
         SoundManager.PlayJingle(stageNumber >= MaxStage ? "ending" : "clear");
         if (hud != null) hud.Refresh();
@@ -333,6 +408,7 @@ public class GameManager : MonoBehaviour
             stageNumber++;
             LevelBuilder.CheckpointStage = -1;
             scoreAtStageStart = score;
+            damageTakenThisStage = false;
             Restart();
         }
         else
@@ -340,6 +416,15 @@ public class GameManager : MonoBehaviour
             // 最終ステージクリア：エンディング
             state = GameState.Ending;
             SaveHighScore();
+            Achievements.Unlock("all_clear");
+            if (difficulty == 2) Achievements.Unlock("hard_clear");
+            if (loop >= 2) Achievements.Unlock("loop2_clear");
+            // 次の周回を解放する
+            if (MaxLoop < loop + 1)
+            {
+                PlayerPrefs.SetInt("maxLoop", loop + 1);
+                PlayerPrefs.Save();
+            }
             if (hud != null) hud.Refresh();
         }
     }

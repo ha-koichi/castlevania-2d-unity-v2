@@ -249,7 +249,8 @@ public class HUDManager : MonoBehaviour
         bool show = gm.state != GameManager.GameState.Playing;
         overlay.SetActive(show);
         if (!show) { lastOverlayKey = ""; return; }
-        string key = gm.state + ":" + gm.score + ":" + gm.UnlockedStage;
+        string key = gm.state + ":" + gm.score + ":" + gm.UnlockedStage
+            + ":" + gm.difficulty + ":" + gm.loop + ":" + gm.showAchievements;
         if (key == lastOverlayKey) return;
         lastOverlayKey = key;
         bool isTitle = gm.state == GameManager.GameState.Title;
@@ -260,10 +261,15 @@ public class HUDManager : MonoBehaviour
                 // ロゴが無い場合のフォールバック
                 overlayTitle.text = overlayLogo != null && overlayLogo.sprite != null
                     ? "" : "月下の城";
-                overlayBody.text =
-                    "ENTER / クリック でスタート\n"
+                overlayBody.text = gm.showAchievements
+                    ? Achievements.ListText() + "\nAキーで戻る"
+                    : "ENTER / クリック でスタート\n"
                     + "解放済みステージ: 1〜" + gm.UnlockedStage
                     + "（数字キーで選択）   ハイスコア: " + gm.HighScore + "\n"
+                    + "難易度: " + gm.DifficultyName + "（Dキー）   "
+                    + gm.loop + "周目（Lキー）   "
+                    + "実績 " + Achievements.UnlockedCount + "/"
+                    + Achievements.All.Length + "（Aキー）\n"
                     + "←→移動  Spaceジャンプ  X鞭  Cサブウェポン  Rリスタート";
                 break;
             case GameManager.GameState.StageClear:
@@ -283,6 +289,8 @@ public class HUDManager : MonoBehaviour
                 overlayBody.text = "月下の城に朝が来た。\n"
                     + "最終スコア " + gm.score
                     + "   ハイスコア " + gm.HighScore
+                    + "\n" + (gm.loop + 1) + "周目が解放された！"
+                    + "（タイトルでLキー）"
                     + "\nENTER: タイトルへ";
                 break;
         }
