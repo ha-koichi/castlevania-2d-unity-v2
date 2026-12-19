@@ -20,13 +20,13 @@ public class GhostEnemy : Enemy
 
     private void Update()
     {
+        CheckFall();
         elapsed += Time.deltaTime;
-        if (player == null || rb == null) return;
+        if (rb == null || !PlayerInRange(11f)) return;
         Vector2 toPlayer = ((Vector2)player.position - (Vector2)transform.position).normalized;
         Vector2 side = new Vector2(-toPlayer.y, toPlayer.x)
             * Mathf.Sin(elapsed * 2.2f) * sway;
         rb.velocity = toPlayer * speed + side;
-        SpriteRenderer sr = GetComponent<SpriteRenderer>();
         if (sr != null) sr.flipX = toPlayer.x < 0f;
     }
 }

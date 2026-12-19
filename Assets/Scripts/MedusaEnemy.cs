@@ -22,14 +22,14 @@ public class MedusaEnemy : Enemy
 
     private void Update()
     {
+        CheckFall();
         elapsed += Time.deltaTime;
         if (rb == null) return;
         // ステージ端（x=0〜29）で折り返す
         if (transform.position.x < 1f) direction = 1;
-        if (transform.position.x > 28f) direction = -1;
+        if (transform.position.x > LevelBuilder.StageWidth - 2f) direction = -1;
         float sineY = Mathf.Cos(elapsed * frequency * Mathf.PI) * amplitude;
         rb.velocity = new Vector2(direction * speed, sineY);
-        SpriteRenderer sr = GetComponent<SpriteRenderer>();
         if (sr != null) sr.flipX = direction < 0f;
     }
 }

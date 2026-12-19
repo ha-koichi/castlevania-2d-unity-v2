@@ -12,12 +12,15 @@ public static class AssetFactory
 {
     private static readonly Dictionary<string, Sprite> Cache =
         new Dictionary<string, Sprite>();
+    private static readonly Dictionary<string, Sprite[]> FramesCache =
+        new Dictionary<string, Sprite[]>();
 
     // 名前でスプライトを取得する（なければnull。呼び出し側で代替表示する）
     public static Sprite Get(string name)
     {
         Sprite cached;
-        if (Cache.TryGetValue(name, out cached)) return cached;
+        // 破棄済み（fake null）なら作り直す
+        if (Cache.TryGetValue(name, out cached) && cached != null) return cached;
         string data;
         if (!AssetData.Sprites.TryGetValue(name, out data)) return null;
         Sprite sprite = Decode(name, data);
@@ -28,9 +31,15 @@ public static class AssetFactory
     // 連番フレームを取得する（例: Frames("skeleton_walk", 4) → _0〜_3）
     public static Sprite[] Frames(string prefix, int count)
     {
+        string key = prefix + ":" + count;
+        Sprite[] cached;
+        if (FramesCache.TryGetValue(key, out cached)
+            && cached.Length > 0 && cached[0] != null)
+            return cached;
         Sprite[] frames = new Sprite[count];
         for (int i = 0; i < count; i++)
             frames[i] = Get(prefix + "_" + i);
+        FramesCache[key] = frames;
         return frames;
     }
 
@@ -74,9 +83,12 @@ public static class AssetFactory
         texture.filterMode = name.StartsWith("bg_") ? FilterMode.Bilinear : FilterMode.Point;
         texture.wrapMode = TextureWrapMode.Clamp;
         texture.SetPixels32(pixels);
-        texture.Apply();
+        texture.Apply(false, true); // CPU側コピーを解放
+        texture.hideFlags = HideFlags.DontUnloadUnusedAsset;
         // 32px = 1ユニット（ボス64pxは2ユニット、背景960x320は30x10ユニット）
-        return Sprite.Create(texture, new Rect(0f, 0f, width, height),
+        Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, width, height),
             new Vector2(0.5f, 0.5f), 32f);
+        sprite.hideFlags = HideFlags.DontUnloadUnusedAsset;
+        return sprite;
     }
 }

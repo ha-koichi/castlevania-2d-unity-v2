@@ -28,9 +28,10 @@ public class CameraFollow : MonoBehaviour
             if (playerObj != null) target = playerObj.transform;
         }
         if (target == null) return;
-        // Xだけ追従し、範囲内に収める。Y・Zはカメラの初期位置を維持する
+        // Xは範囲内に収め、Yは登攀区間が見えるよう0〜3で追従する
         float clampedX = Mathf.Clamp(target.position.x, minX, maxX);
-        Vector3 desired = new Vector3(clampedX, transform.position.y, transform.position.z);
+        float clampedY = Mathf.Clamp(target.position.y - 1f, 0f, 3f);
+        Vector3 desired = new Vector3(clampedX, clampedY, transform.position.z);
         transform.position = Vector3.Lerp(transform.position, desired, smoothSpeed * Time.deltaTime);
     }
 }

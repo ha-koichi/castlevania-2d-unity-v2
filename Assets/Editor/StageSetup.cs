@@ -107,11 +107,19 @@ public static class StageSetup
             canvasGo.AddComponent<HUDManager>();
         }
 
-        // 子要素が無ければ表示用の枠だけ作る（中身の参照は Inspector で設定）
+        // 子要素を作り、HUDManagerへ割り当てる（自動生成HUDとの二重表示防止）
         EnsureTextChild(canvasGo.transform, "ScoreText", new Vector2(10f, -10f), TextAnchor.UpperLeft, "SCORE 0");
         EnsureTextChild(canvasGo.transform, "TimerText", new Vector2(-10f, -10f), TextAnchor.UpperRight, "TIME 0");
         EnsureTextChild(canvasGo.transform, "StageText", new Vector2(0f, -10f), TextAnchor.UpperCenter, "STAGE 1");
+        EnsureTextChild(canvasGo.transform, "MessageText", new Vector2(0f, -80f), TextAnchor.UpperCenter, "");
         EnsureHPBar(canvasGo.transform);
+        HUDManager hud = canvasGo.GetComponent<HUDManager>();
+        hud.scoreText = canvasGo.transform.Find("ScoreText").GetComponent<Text>();
+        hud.timerText = canvasGo.transform.Find("TimerText").GetComponent<Text>();
+        hud.stageText = canvasGo.transform.Find("StageText").GetComponent<Text>();
+        hud.messageText = canvasGo.transform.Find("MessageText").GetComponent<Text>();
+        Transform hpFill = canvasGo.transform.Find("HPBar/HPFill");
+        if (hpFill != null) hud.hpFill = hpFill.GetComponent<Image>();
     }
 
     // HUD用のテキスト1行を作る
@@ -125,7 +133,12 @@ public static class StageSetup
         go.transform.SetParent(parent, false);
         Text text = go.AddComponent<Text>();
         text.text = defaultText;
-        text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        try { text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
+        catch (System.ArgumentException)
+        {
+            try { text.font = Resources.GetBuiltinResource<Font>("Arial.ttf"); }
+            catch (System.ArgumentException) { text.font = null; }
+        }
         text.fontSize = 20;
         text.color = Color.white;
         text.alignment = alignment;

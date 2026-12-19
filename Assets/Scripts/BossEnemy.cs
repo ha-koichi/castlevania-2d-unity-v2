@@ -3,6 +3,10 @@ using UnityEngine;
 // ボス「月下の城主」：ジャンプ攻撃。HP半分で第2形態（高速化・火球・コウモリ召喚）
 public class BossEnemy : Enemy
 {
+    public static BossEnemy Instance { get; private set; }
+    public bool IsAggro { get; private set; } // プレイヤーが近づいたら戦闘開始
+    private Vector3 homePosition;
+    private int summonedAlive;
     [SerializeField] private float jumpSpeedX = 4f; // 横方向のジャンプ速度
     [SerializeField] private float jumpSpeedY = 8f; // 縦方向のジャンプ速度
     [SerializeField] private float jumpInterval = 3f; // ジャンプ間隔（秒）
@@ -22,6 +26,13 @@ public class BossEnemy : Enemy
         scoreValue = 1000;  // 倒した時のスコア
         contactDamage = 2;  // 接触ダメージ2
         hp = maxHp;
+        Instance = this;
+        homePosition = transform.position;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 
     protected override void Start()
@@ -32,6 +43,24 @@ public class BossEnemy : Enemy
 
     private void Update()
     {
+        // 穴に落ちたら定位置へ戻る（ボス戦が消えない）
+        if (transform.position.y < -6f)
+        {
+            transform.position = homePosition;
+            if (rb != null) rb.velocity = Vector2.zero;
+        }
+        // プレイヤーが近づくまでは待機（全域アグロ防止）
+        if (!IsAggro)
+        {
+            if (PlayerInRange(11f))
+            {
+                IsAggro = true;
+                SoundManager.Play("boss_roar");
+                if (GameManager.Instance != null)
+                    GameManager.Instance.ShowMessage("月下の城主が現れた！");
+            }
+            else return;
+        }
         // 空中ではジャンプ姿勢、着地で待機アニメーションに戻す
         bool grounded = rb != null && Mathf.Abs(rb.velocity.y) < 0.1f;
         if (animator != null && grounded != wasGrounded)
@@ -69,7 +98,6 @@ public class BossEnemy : Enemy
         // プレイヤー方向へジャンプする
         float dir = player.position.x >= transform.position.x ? 1f : -1f;
         rb.velocity = new Vector2(dir * jumpSpeedX, jumpSpeedY);
-        SpriteRenderer sr = GetComponent<SpriteRenderer>();
         if (sr != null) sr.flipX = dir < 0f;
     }
 
@@ -91,6 +119,8 @@ public class BossEnemy : Enemy
     // コウモリを1体召喚する
     private void SummonBat()
     {
+        // 召喚コウモリは同時に3体まで
+        if (FindObjectsOfType<BatEnemy>().Length >= 3) return;
         Vector3 pos = transform.position + new Vector3(
             Random.Range(-3f, 3f), 2.5f, 0f);
         GameObject go = new GameObject("Bat");

@@ -338,6 +338,7 @@ public class SoundManager : MonoBehaviour
         AudioClip clip = AudioClip.Create(
             name, samples.Length, 1, SampleRate, false);
         clip.SetData(samples, 0);
+        clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
         return clip;
     }
 

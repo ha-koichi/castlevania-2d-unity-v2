@@ -29,6 +29,9 @@ public class GameManager : MonoBehaviour
 
     public const int MaxStage = 5;
     private float messageTimer;
+    private int scoreAtStageStart; // Rリスタート等でのスコア稼ぎ防止
+    private int cachedUnlocked = -1;
+    private int cachedHighScore = -1;
 
     public bool IsPlaying { get { return state == GameState.Playing; } }
     public bool IsStageCleared { get { return state == GameState.StageClear; } }
@@ -54,12 +57,39 @@ public class GameManager : MonoBehaviour
     // 解放済みステージ（PlayerPrefsに保存）
     public int UnlockedStage
     {
-        get { return Mathf.Clamp(PlayerPrefs.GetInt("unlockedStage", 1), 1, MaxStage); }
+        get
+        {
+            if (cachedUnlocked < 0)
+                cachedUnlocked = Mathf.Clamp(
+                    PlayerPrefs.GetInt("unlockedStage", 1), 1, MaxStage);
+            return cachedUnlocked;
+        }
     }
 
     public int HighScore
     {
-        get { return PlayerPrefs.GetInt("highScore", 0); }
+        get
+        {
+            if (cachedHighScore < 0)
+                cachedHighScore = PlayerPrefs.GetInt("highScore", 0);
+            return cachedHighScore;
+        }
+    }
+
+    private void SaveHighScore()
+    {
+        if (score <= HighScore) return;
+        cachedHighScore = score;
+        PlayerPrefs.SetInt("highScore", score);
+        PlayerPrefs.Save();
+    }
+
+    // Build Settings未登録でも動くよう、名前でシーンを読み直す
+    private void ReloadScene()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
+        else SceneManager.LoadScene(scene.name);
     }
 
     private void Awake()
@@ -77,8 +107,13 @@ public class GameManager : MonoBehaviour
         // 初回はタイトル画面、再読み込み後はそのままプレイ
         state = titleShown ? GameState.Playing : GameState.Title;
         Time.timeScale = state == GameState.Title ? 0f : 1f;
-        if (state == GameState.Playing) SoundManager.PlayBgm(stageNumber);
-        else SoundManager.PlayBgm(0);
+        StartCoroutine(StartBgmDelayed());
+    }
+
+    private IEnumerator StartBgmDelayed()
+    {
+        yield return null; // 初回生成コストをタイトル表示の後へずらす
+        SoundManager.PlayBgm(state == GameState.Title ? 0 : stageNumber);
     }
 
     private void Update()
@@ -132,7 +167,9 @@ public class GameManager : MonoBehaviour
     {
         titleShown = true;
         stageNumber = Mathf.Clamp(stage, 1, MaxStage);
+        LevelBuilder.CheckpointStage = -1;
         score = 0;
+        scoreAtStageStart = 0;
         lives = 3;
         hp = maxHp;
         hearts = 5;
@@ -142,12 +179,13 @@ public class GameManager : MonoBehaviour
         Time.timeScale = 1f;
         SoundManager.Play("select");
         SoundManager.PlayBgm(stageNumber);
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        ReloadScene();
     }
 
     // ゲームオーバーから同じステージを再挑戦
     private void RetryStage()
     {
+        score = scoreAtStageStart;
         lives = 3;
         hp = maxHp;
         hearts = Mathf.Max(hearts, 5);
@@ -155,7 +193,7 @@ public class GameManager : MonoBehaviour
         state = GameState.Playing;
         Time.timeScale = 1f;
         SoundManager.PlayBgm(stageNumber);
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        ReloadScene();
     }
 
     // タイトル画面へ戻る
@@ -166,7 +204,7 @@ public class GameManager : MonoBehaviour
         state = GameState.Title;
         Time.timeScale = 0f;
         SoundManager.PlayBgm(0);
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        ReloadScene();
     }
 
     // 画面中央に一時メッセージを表示する
@@ -271,10 +309,13 @@ public class GameManager : MonoBehaviour
     {
         if (!IsPlaying) return;
         state = GameState.StageClear;
-        AddScore(Mathf.FloorToInt(timeLeft) * 10);
+        Time.timeScale = 0f; // クリア表示中は世界を止める
+        AddScore(Mathf.FloorToInt(timeLeft) * 2);
+        SaveHighScore();
         if (stageNumber < MaxStage)
         {
             int unlocked = Mathf.Max(UnlockedStage, stageNumber + 1);
+            cachedUnlocked = unlocked;
             PlayerPrefs.SetInt("unlockedStage", unlocked);
             PlayerPrefs.Save();
         }
@@ -286,21 +327,19 @@ public class GameManager : MonoBehaviour
 
     private IEnumerator AdvanceAfterClear()
     {
-        yield return new WaitForSeconds(3f);
+        yield return new WaitForSecondsRealtime(3f);
         if (stageNumber < MaxStage)
         {
             stageNumber++;
+            LevelBuilder.CheckpointStage = -1;
+            scoreAtStageStart = score;
             Restart();
         }
         else
         {
             // 最終ステージクリア：エンディング
             state = GameState.Ending;
-            if (score > HighScore)
-            {
-                PlayerPrefs.SetInt("highScore", score);
-                PlayerPrefs.Save();
-            }
+            SaveHighScore();
             if (hud != null) hud.Refresh();
         }
     }
@@ -310,11 +349,8 @@ public class GameManager : MonoBehaviour
     {
         if (state == GameState.GameOver || state == GameState.Ending) return;
         state = GameState.GameOver;
-        if (score > HighScore)
-        {
-            PlayerPrefs.SetInt("highScore", score);
-            PlayerPrefs.Save();
-        }
+        Time.timeScale = 0f;
+        SaveHighScore();
         SoundManager.StopBgm();
         SoundManager.PlayJingle("gameover");
         if (hud != null) hud.Refresh();
@@ -323,11 +359,12 @@ public class GameManager : MonoBehaviour
     // ステージを最初からやり直す（HP・タイマーを初期化して再読み込み）
     public void Restart()
     {
+        score = scoreAtStageStart;
         hp = maxHp;
         timeLeft = 300f;
         state = GameState.Playing;
         Time.timeScale = 1f;
         SoundManager.PlayBgm(stageNumber);
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        ReloadScene();
     }
 }
