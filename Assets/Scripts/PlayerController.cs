@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 // プレイヤー操作：移動・ジャンプ・鞭攻撃・被弾を担当する
@@ -87,15 +88,154 @@ public class PlayerController : MonoBehaviour
     private void WhipAttack()
     {
         whipCooldown = whipCooldownTime;
+        SpawnWhipEffect();
         Vector2 center = (Vector2)transform.position + Vector2.right * facing * 1.0f;
         Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(1.8f, 0.8f), 0f, enemyLayer);
         foreach (Collider2D hit in hits)
         {
             Enemy enemy = hit.GetComponent<Enemy>();
-            if (enemy != null) enemy.TakeDamage(whipDamage);
+            if (enemy != null)
+            {
+                enemy.TakeDamage(whipDamage);
+                SpawnHitSpark(hit.transform.position);
+            }
             Candle candle = hit.GetComponent<Candle>();
-            if (candle != null) candle.TakeDamage(whipDamage);
+            if (candle != null)
+            {
+                candle.TakeDamage(whipDamage);
+                SpawnHitSpark(hit.transform.position);
+            }
         }
+    }
+
+    // --- 攻撃エフェクト（画像アセットなしで手続き生成する斬撃＋火花） ---
+    private static Sprite whipSprite;
+    private static Sprite sparkSprite;
+
+    private void SpawnWhipEffect()
+    {
+        GameObject go = new GameObject("WhipEffect");
+        go.transform.position = transform.position
+            + Vector3.right * facing * 1.0f + Vector3.up * 0.15f;
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = GetWhipSprite();
+        sr.sortingOrder = 20;
+        sr.color = new Color(1f, 0.95f, 0.65f, 0.95f);
+        StartCoroutine(AnimateWhipEffect(go, sr));
+    }
+
+    private IEnumerator AnimateWhipEffect(GameObject go, SpriteRenderer sr)
+    {
+        const float duration = 0.18f;
+        float elapsed = 0f;
+        while (elapsed < duration && go != null)
+        {
+            float rate = elapsed / duration;
+            float angle = Mathf.Lerp(40f, -45f, rate) * facing;
+            go.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+            float scale = Mathf.Lerp(0.85f, 1.3f, rate);
+            go.transform.localScale = new Vector3(scale * facing, scale, 1f);
+            Color c = sr.color;
+            c.a = 0.95f * (1f - rate * rate);
+            sr.color = c;
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+        if (go != null) Destroy(go);
+    }
+
+    private void SpawnHitSpark(Vector3 position)
+    {
+        GameObject go = new GameObject("HitSpark");
+        go.transform.position = position;
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = GetSparkSprite();
+        sr.sortingOrder = 21;
+        sr.color = new Color(1f, 0.85f, 0.35f, 1f);
+        StartCoroutine(AnimateHitSpark(go, sr));
+    }
+
+    private IEnumerator AnimateHitSpark(GameObject go, SpriteRenderer sr)
+    {
+        const float duration = 0.22f;
+        float elapsed = 0f;
+        while (elapsed < duration && go != null)
+        {
+            float rate = elapsed / duration;
+            float scale = Mathf.Lerp(0.35f, 0.95f, rate);
+            go.transform.localScale = new Vector3(scale, scale, 1f);
+            go.transform.rotation = Quaternion.Euler(0f, 0f, rate * 70f);
+            Color c = sr.color;
+            c.a = 1f - rate;
+            sr.color = c;
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+        if (go != null) Destroy(go);
+    }
+
+    // 三日月状の斬撃スプライトを生成する（中心が太く両端が細い弧）
+    private static Sprite GetWhipSprite()
+    {
+        if (whipSprite != null) return whipSprite;
+        const int width = 128;
+        const int height = 80;
+        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        texture.filterMode = FilterMode.Bilinear;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                float u = (x / (float)(width - 1)) * 2f - 1f;
+                float v = (y / (float)(height - 1)) * 2f - 1f;
+                float curve = 0.7f * u * u - 0.3f;
+                float thickness = 0.12f * (1f - Mathf.Abs(u)) + 0.02f;
+                float distance = Mathf.Abs(v - curve);
+                float alpha = Mathf.Clamp01(1f - distance / thickness);
+                alpha *= alpha;
+                Color color = Color.Lerp(
+                    new Color(1f, 0.75f, 0.3f, 0f),
+                    new Color(1f, 1f, 0.95f, 1f),
+                    alpha);
+                color.a = alpha;
+                texture.SetPixel(x, y, color);
+            }
+        }
+        texture.Apply();
+        whipSprite = Sprite.Create(texture,
+            new Rect(0f, 0f, width, height), new Vector2(0.5f, 0.5f), 64f);
+        return whipSprite;
+    }
+
+    // 星型の火花スプライトを生成する
+    private static Sprite GetSparkSprite()
+    {
+        if (sparkSprite != null) return sparkSprite;
+        const int size = 64;
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        texture.filterMode = FilterMode.Bilinear;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x / (float)(size - 1)) * 2f - 1f;
+                float v = (y / (float)(size - 1)) * 2f - 1f;
+                float radius = Mathf.Sqrt(u * u + v * v);
+                float angle = Mathf.Atan2(v, u);
+                float ray = Mathf.Pow(Mathf.Abs(Mathf.Cos(angle * 4f)), 6f);
+                float alpha = Mathf.Clamp01(ray * (1f - radius) + Mathf.Clamp01(1f - radius * 3f));
+                Color color = Color.Lerp(
+                    new Color(1f, 0.6f, 0.15f, 0f),
+                    new Color(1f, 1f, 0.9f, 1f),
+                    alpha);
+                color.a = alpha;
+                texture.SetPixel(x, y, color);
+            }
+        }
+        texture.Apply();
+        sparkSprite = Sprite.Create(texture,
+            new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 64f);
+        return sparkSprite;
     }
 
     // 被弾処理：無敵中は無効、ノックバック＋1秒無敵＋HP減少
