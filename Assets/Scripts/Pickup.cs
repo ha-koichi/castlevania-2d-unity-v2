@@ -1,27 +1,84 @@
 using UnityEngine;
 
-// アイテム拾得：ハートは回復、スコアは得点
+// アイテム拾得：種類ごとに回復／得点。上下に漂い、横回転っぽく伸縮する
 public class Pickup : MonoBehaviour
 {
-    public enum Kind { Heart, Score } // アイテムの種類
+    public enum Kind
+    {
+        Heart,    // HP+4
+        Score,    // 旧互換（200点）
+        Coin,     // 100点
+        GemRed,   // 500点
+        GemBlue,  // 300点
+        Meat,     // HP+8
+        Potion,   // HP全回復
+        MoneyBag, // 1000点
+        Cross,    // 700点
+        Key       // 300点
+    }
 
-    public Kind kind = Kind.Heart; // 種類（Inspectorで設定）
+    public Kind kind = Kind.Heart; // 種類（生成時に設定）
+
+    private Vector3 basePosition;
+    private float elapsed;
+
+    // 種類に対応するアセット名
+    public static string SpriteNameFor(Kind kind)
+    {
+        switch (kind)
+        {
+            case Kind.Coin: return "coin";
+            case Kind.GemRed: return "gem_red";
+            case Kind.GemBlue: return "gem_blue";
+            case Kind.Meat: return "meat";
+            case Kind.Potion: return "potion";
+            case Kind.MoneyBag: return "money_bag";
+            case Kind.Cross: return "cross";
+            case Kind.Key: return "key";
+            default: return "heart_big";
+        }
+    }
+
+    private void Start()
+    {
+        basePosition = transform.position;
+        elapsed = Random.value * Mathf.PI * 2f; // 位相をずらして一斉に揺れないように
+    }
+
+    private void Update()
+    {
+        elapsed += Time.deltaTime;
+        transform.position = basePosition
+            + Vector3.up * (Mathf.Sin(elapsed * 3f) * 0.12f);
+        float squeeze = 0.75f + 0.25f * Mathf.Abs(Mathf.Cos(elapsed * 2.4f));
+        transform.localScale = new Vector3(squeeze, 1f, 1f);
+    }
 
     // プレイヤーが触れたら効果を発動して消える
     private void OnTriggerEnter2D(Collider2D other)
     {
         if (!other.CompareTag("Player")) return;
-        if (GameManager.Instance == null) return;
-        if (kind == Kind.Heart)
+        GameManager gm = GameManager.Instance;
+        if (gm == null) return;
+        switch (kind)
         {
-            // HPを4回復（最大HPを超えない）
-            GameManager.Instance.hp = Mathf.Min(
-                GameManager.Instance.maxHp, GameManager.Instance.hp + 4);
+            case Kind.Heart: Heal(gm, 4); break;
+            case Kind.Meat: Heal(gm, 8); break;
+            case Kind.Potion: Heal(gm, gm.maxHp); break;
+            case Kind.Coin: gm.AddScore(100); break;
+            case Kind.GemBlue: gm.AddScore(300); break;
+            case Kind.Key: gm.AddScore(300); break;
+            case Kind.GemRed: gm.AddScore(500); break;
+            case Kind.Cross: gm.AddScore(700); break;
+            case Kind.MoneyBag: gm.AddScore(1000); break;
+            default: gm.AddScore(200); break;
         }
-        else
-        {
-            GameManager.Instance.AddScore(200);
-        }
+        EffectPlayer.Play("soul", 3, transform.position, 0.5f, 0.7f, 0.6f);
         Destroy(gameObject);
+    }
+
+    private static void Heal(GameManager gm, int amount)
+    {
+        gm.hp = Mathf.Min(gm.maxHp, gm.hp + amount);
     }
 }

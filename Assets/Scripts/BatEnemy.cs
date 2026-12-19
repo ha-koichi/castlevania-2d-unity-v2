@@ -28,5 +28,7 @@ public class BatEnemy : Enemy
         // サイン波で上下に揺らす
         float sineY = Mathf.Sin(elapsed * frequency * Mathf.PI) * amplitude;
         rb.velocity = toPlayer * approachSpeed + Vector2.up * sineY;
+        SpriteRenderer sr = GetComponent<SpriteRenderer>();
+        if (sr != null) sr.flipX = toPlayer.x < 0f;
     }
 }

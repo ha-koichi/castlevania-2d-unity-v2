@@ -23,6 +23,9 @@ public class PlayerController : MonoBehaviour
     private bool isGrounded;          // 地面にいるか
     private bool isCrouching;         // しゃがみ中か
     private int facing = 1;           // 向き（1:右、-1:左）
+    private float whipAnimTimer;      // 鞭アニメーションの残り時間
+    private float walkAnimTimer;      // 歩行アニメーションの経過時間
+    private bool wasGrounded = true;  // 着地検出用
 
     public int Facing => facing;      // 他スクリプトから向きを読む用
     public bool IsInvincible => invincibleTimer > 0f;
@@ -57,6 +60,8 @@ public class PlayerController : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Space) && isGrounded && !isCrouching)
         {
             rb.velocity = new Vector2(rb.velocity.x, jumpForce);
+            EffectPlayer.Play("dust", 3,
+                transform.position + Vector3.down * 0.4f, 0.35f, 0.8f);
         }
 
         // 鞭攻撃（XキーまたはJキー、クールダウンあり）
@@ -75,6 +80,54 @@ public class PlayerController : MonoBehaviour
             if (invincibleTimer <= 0f && spriteRenderer != null)
                 spriteRenderer.enabled = true;
         }
+
+        UpdateAnimation();
+    }
+
+    // 状態に応じてアセットパックのフレームを切り替える
+    private void UpdateAnimation()
+    {
+        if (spriteRenderer == null) return;
+        spriteRenderer.flipX = facing < 0;
+
+        // 着地した瞬間に土煙
+        if (isGrounded && !wasGrounded)
+            EffectPlayer.Play("dust", 3,
+                transform.position + Vector3.down * 0.4f, 0.35f, 0.9f);
+        wasGrounded = isGrounded;
+
+        Sprite frame = null;
+        if (invincibleTimer > 0.7f)
+        {
+            frame = AssetFactory.Get("player_hurt");
+        }
+        else if (whipAnimTimer > 0f)
+        {
+            whipAnimTimer -= Time.deltaTime;
+            // 構え→打撃→振り抜きの3段
+            int step = whipAnimTimer > 0.14f ? 0 : whipAnimTimer > 0.07f ? 1 : 2;
+            frame = AssetFactory.Get("player_whip_" + step);
+        }
+        else if (!isGrounded)
+        {
+            frame = AssetFactory.Get("player_jump");
+        }
+        else if (isCrouching)
+        {
+            frame = AssetFactory.Get("player_crouch");
+        }
+        else if (moveInput != 0f)
+        {
+            walkAnimTimer += Time.deltaTime;
+            int step = Mathf.FloorToInt(walkAnimTimer * 9f) % 4;
+            frame = AssetFactory.Get("player_walk_" + step);
+        }
+        else
+        {
+            walkAnimTimer = 0f;
+            frame = AssetFactory.Get("player_idle");
+        }
+        if (frame != null) spriteRenderer.sprite = frame;
     }
 
     private void FixedUpdate()
@@ -88,6 +141,7 @@ public class PlayerController : MonoBehaviour
     private void WhipAttack()
     {
         whipCooldown = whipCooldownTime;
+        whipAnimTimer = 0.21f;
         SpawnWhipEffect();
         Vector2 center = (Vector2)transform.position + Vector2.right * facing * 1.0f;
         Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(1.8f, 0.8f), 0f, enemyLayer);
@@ -118,7 +172,8 @@ public class PlayerController : MonoBehaviour
         go.transform.position = transform.position
             + Vector3.right * facing * 1.0f + Vector3.up * 0.15f;
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = GetWhipSprite();
+        Sprite slash = AssetFactory.Get("slash_big");
+        sr.sprite = slash != null ? slash : GetWhipSprite();
         sr.sortingOrder = 20;
         sr.color = new Color(1f, 0.95f, 0.65f, 0.95f);
         StartCoroutine(AnimateWhipEffect(go, sr));

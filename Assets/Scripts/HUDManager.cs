@@ -84,7 +84,9 @@ public class HUDManager : MonoBehaviour
         GameObject bg = new GameObject("HPBar");
         bg.transform.SetParent(parent, false);
         Image bgImage = bg.AddComponent<Image>();
-        bgImage.color = new Color(0.2f, 0.2f, 0.2f, 0.8f);
+        Sprite frame = AssetFactory.Get("hp_frame");
+        if (frame != null) bgImage.sprite = frame;
+        else bgImage.color = new Color(0.2f, 0.2f, 0.2f, 0.8f);
         RectTransform bgRect = bg.GetComponent<RectTransform>();
         bgRect.anchorMin = new Vector2(0f, 1f);
         bgRect.anchorMax = new Vector2(0f, 1f);
@@ -101,8 +103,9 @@ public class HUDManager : MonoBehaviour
         RectTransform fillRect = fill.GetComponent<RectTransform>();
         fillRect.anchorMin = Vector2.zero;
         fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = Vector2.zero;
-        fillRect.offsetMax = Vector2.zero;
+        // hp_frameの枠の内側に収める
+        fillRect.offsetMin = new Vector2(6f, 4f);
+        fillRect.offsetMax = new Vector2(-6f, -4f);
         return fillImage;
     }
 
