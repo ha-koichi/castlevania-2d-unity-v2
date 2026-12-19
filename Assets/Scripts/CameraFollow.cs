@@ -8,6 +8,20 @@ public class CameraFollow : MonoBehaviour
     [SerializeField] private float minX = 0f;  // カメラXの下限
     [SerializeField] private float maxX = 22f;   // カメラXの上限
 
+    private static CameraFollow instance;
+    private float shakeTime;
+    private float shakeAmount;
+
+    // 画面シェイク（どこからでも呼べる）
+    public static void Shake(float amount = 0.25f, float duration = 0.35f)
+    {
+        if (instance == null) return;
+        instance.shakeAmount = Mathf.Max(instance.shakeAmount, amount);
+        instance.shakeTime = Mathf.Max(instance.shakeTime, duration);
+    }
+
+    private void Awake() { instance = this; }
+
     private void Start()
     {
         // ステージ幅に合わせてカメラ上限を決める（36幅ステージ対応）
@@ -32,6 +46,16 @@ public class CameraFollow : MonoBehaviour
         float clampedX = Mathf.Clamp(target.position.x, minX, maxX);
         float clampedY = Mathf.Clamp(target.position.y - 1f, 0f, 3f);
         Vector3 desired = new Vector3(clampedX, clampedY, transform.position.z);
-        transform.position = Vector3.Lerp(transform.position, desired, smoothSpeed * Time.deltaTime);
+        Vector3 pos = Vector3.Lerp(transform.position, desired, smoothSpeed * Time.deltaTime);
+        if (shakeTime > 0f)
+        {
+            shakeTime -= Time.deltaTime;
+            float decay = Mathf.Clamp01(shakeTime / 0.35f);
+            pos += new Vector3(
+                Random.Range(-1f, 1f), Random.Range(-1f, 1f), 0f)
+                * shakeAmount * decay;
+            if (shakeTime <= 0f) shakeAmount = 0f;
+        }
+        transform.position = pos;
     }
 }
