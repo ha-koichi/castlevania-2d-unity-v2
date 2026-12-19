@@ -35,6 +35,8 @@ public abstract class Enemy : MonoBehaviour
     {
         if (dead) return;
         hp -= damage;
+        JuiceEffects.DamageNumber(transform.position + Vector3.up * 0.7f,
+            damage, new Color(1f, 0.9f, 0.4f));
         SoundManager.Play("hit");
         if (hp <= 0) Die();
         else StartCoroutine(FlashHurt());
@@ -65,6 +67,9 @@ public abstract class Enemy : MonoBehaviour
                 GameManager.Instance.SpawnRandomItem(transform.position);
         }
         SoundManager.Play("explosion");
+        JuiceEffects.Burst(transform.position,
+            new Color(0.85f, 0.8f, 1f), 14, 3.5f);
+        JuiceEffects.HitStop(0.045f);
         // 爆発＋魂が昇る死亡エフェクト
         EffectPlayer.Play("explosion", 4, transform.position, 0.4f, 1.2f);
         EffectPlayer.Play("soul", 3, transform.position, 0.9f, 0.9f, 1.2f);

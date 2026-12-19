@@ -8,6 +8,7 @@ using UnityEngine;
 // 使い方:
 //   SoundManager.Play("whip");        // 効果音
 //   SoundManager.PlayBgm(1);          // ステージBGM（ループ）
+//   SoundManager.PlayBossBgm();       // ボス戦BGM（ループ）
 //   SoundManager.StopBgm();           // BGM停止（フェードアウト）
 //   SoundManager.PlayJingle("clear"); // ジングル（再生中はBGMが小さくなる）
 //
@@ -18,6 +19,8 @@ public class SoundManager : MonoBehaviour
 {
     private const int SampleRate = 44100;
     private const int SfxPoolSize = 12;
+    // ボス戦BGMの管理キー（ステージ番号1〜3と衝突しない値）
+    private const int BossBgmKey = 99;
 
     private static SoundManager instance;
 
@@ -42,7 +45,7 @@ public class SoundManager : MonoBehaviour
 
     // 効果音を再生する。
     // name: whip / hit / jump / hurt / pickup / explosion / throw /
-    //       flame / select / boss_roar
+    //       flame / select / boss_roar / teleport / slam / warn / shockwave
     public static void Play(string name)
     {
         if (string.IsNullOrEmpty(name)) return;
@@ -74,6 +77,21 @@ public class SoundManager : MonoBehaviour
 
         instance.currentBgmStage = normalizedStage;
         instance.StartBgmFade(instance.GetBgmClip(normalizedStage));
+    }
+
+    // ボス戦BGMをループ再生する。ステージBGMとは別キーで管理し、
+    // PlayBgmを呼ぶと通常BGMへ戻る。再生中なら何もしない。
+    public static void PlayBossBgm()
+    {
+        EnsureInstance();
+        if (instance.currentBgmStage == BossBgmKey
+            && instance.bgmSource.isPlaying)
+        {
+            return;
+        }
+
+        instance.currentBgmStage = BossBgmKey;
+        instance.StartBgmFade(instance.GetBossBgmClip());
     }
 
     // BGMをフェードアウトして止める。
@@ -119,7 +137,8 @@ public class SoundManager : MonoBehaviour
         string[] names =
         {
             "whip", "hit", "jump", "hurt", "pickup",
-            "explosion", "throw", "flame", "select", "boss_roar"
+            "explosion", "throw", "flame", "select", "boss_roar",
+            "teleport", "slam", "warn", "shockwave"
         };
         foreach (string name in names) instance.GetSfxClip(name);
         instance.GetBgmClip(NormalizeStage(stage));
@@ -296,6 +315,10 @@ public class SoundManager : MonoBehaviour
             case "flame": samples = MakeFlame(); break;
             case "select": samples = MakeSelect(); break;
             case "boss_roar": samples = MakeBossRoar(); break;
+            case "teleport": samples = MakeTeleport(); break;
+            case "slam": samples = MakeSlam(); break;
+            case "warn": samples = MakeWarn(); break;
+            case "shockwave": samples = MakeShockwave(); break;
             default: return null;
         }
 
@@ -330,6 +353,15 @@ public class SoundManager : MonoBehaviour
         if (bgmCache.TryGetValue(stage, out clip)) return clip;
         clip = MakeClip("bgm_stage" + stage, MakeBgm(stage));
         bgmCache[stage] = clip;
+        return clip;
+    }
+
+    private AudioClip GetBossBgmClip()
+    {
+        AudioClip clip;
+        if (bgmCache.TryGetValue(BossBgmKey, out clip)) return clip;
+        clip = MakeClip("bgm_boss", MakeBossBgm());
+        bgmCache[BossBgmKey] = clip;
         return clip;
     }
 
@@ -595,6 +627,57 @@ public class SoundManager : MonoBehaviour
         return Normalize(buffer, 0.9f);
     }
 
+
+    // テレポート：高音が吸い込まれるように落ちる＋風切りノイズ
+    private static float[] MakeTeleport()
+    {
+        float[] buffer = NewBuffer(0.36f);
+        AddTone(buffer, 0f, 0.32f, 1560f, 390f, Wave.Sine, 0.5f, 0.9f);
+        AddTone(buffer, 0f, 0.32f, 2340f, 585f, Wave.Triangle, 0.22f, 0.9f);
+        AddNoise(buffer, 0f, 0.3f, 0.7f, 1200f, 7000f, 808, 1.2f);
+        // 現れる側の短い上昇音を重ねて往復感を出す
+        AddTone(buffer, 0.22f, 0.13f, 520f, 1240f, Wave.Sine, 0.3f, 1.1f);
+        return Normalize(buffer, 0.7f);
+    }
+
+    // 重い着地：地響きの低音＋砕けるノイズ
+    private static float[] MakeSlam()
+    {
+        float[] buffer = NewBuffer(0.75f);
+        AddTone(buffer, 0f, 0.7f, 92f, 28f, Wave.Sine, 1.1f, 1.6f);
+        AddTone(buffer, 0.04f, 0.5f, 64f, 30f, Wave.Triangle, 0.7f, 1.8f);
+        AddNoise(buffer, 0f, 0.55f, 1.3f, 900f, 120f, 909, 1.8f);
+        AddNoise(buffer, 0f, 0.08f, 0.8f, 8000f, 2500f, 910, 2.5f);
+        return Normalize(buffer, 0.95f);
+    }
+
+    // 炎柱の予告：短い警告音2回（半音下がって不安感を出す）
+    private static float[] MakeWarn()
+    {
+        float[] buffer = NewBuffer(0.32f);
+        AddNote(buffer, 0f, 0.09f, 88f, Wave.Square, 0.34f, 1.2f);    // E6
+        AddNote(buffer, 0.13f, 0.14f, 87f, Wave.Square, 0.38f, 1.0f); // Eb6
+        AddNote(buffer, 0.13f, 0.14f, 75f, Wave.Saw, 0.16f, 1.0f);    // Eb5の影
+        return Normalize(buffer, 0.7f);
+    }
+
+    // 衝撃波：地面を這うゴロゴロした低音ノイズのうねり
+    private static float[] MakeShockwave()
+    {
+        float[] buffer = NewBuffer(0.85f);
+        AddTone(buffer, 0f, 0.8f, 58f, 34f, Wave.Sine, 0.9f, 1.3f);
+        // 断続的なうねりで「這ってくる」感じにする
+        for (int i = 0; i < 7; i++)
+        {
+            float start = i * 0.1f;
+            float amplitude = 1.25f * (1f - i * 0.09f);
+            AddNoise(buffer, start, 0.16f, amplitude,
+                520f, 160f, 1010 + i, 1.4f);
+        }
+        AddNoise(buffer, 0f, 0.2f, 0.6f, 3000f, 900f, 1020, 2.2f);
+        return Normalize(buffer, 0.9f);
+    }
+
     // ------------------------------------------------------------------
     // BGM：Aマイナーの8小節チップチューン
     // コード進行 Am | Am | F | G | Am | Am | Dm | E
@@ -690,6 +773,141 @@ public class SoundManager : MonoBehaviour
                 }
                 AddNoise(buffer, beatStart + beatSeconds * 0.5f, 0.045f,
                     0.22f, 9000f, 6000f, 950 + bar * 4 + beat, 2.5f);
+            }
+        }
+
+        return Normalize(buffer, 0.85f);
+    }
+
+
+    // ------------------------------------------------------------------
+    // ボス戦BGM：Dマイナー（和声的短音階＋半音の隣接音）の8小節ループ
+    // コード進行 Dm | Dm | Bb | A | Dm | Dm | Gm | A、156BPM
+    // 16分音符のベース・オスティナートとティンパニで緊迫感を出す
+    // ------------------------------------------------------------------
+
+    private static float[] MakeBossBgm()
+    {
+        float bpm = 156f;
+        float beatSeconds = 60f / bpm;
+        float barSeconds = beatSeconds * 4f;
+        float[] buffer = NewBuffer(barSeconds * 8f);
+
+        float[] roots = { 38f, 38f, 46f, 45f, 38f, 38f, 43f, 45f };
+        float[][] chordTones =
+        {
+            new[] { 50f, 53f, 57f }, // Dm: D F A
+            new[] { 50f, 53f, 57f },
+            new[] { 46f, 50f, 53f }, // Bb: Bb D F
+            new[] { 45f, 49f, 52f }, // A: A C# E
+            new[] { 50f, 53f, 57f },
+            new[] { 50f, 53f, 57f },
+            new[] { 43f, 46f, 50f }, // Gm: G Bb D
+            new[] { 45f, 49f, 52f }
+        };
+
+        // リード旋律（8分音符×8、-1は休符）。
+        // C#（導音）とEb（半音上の隣接音）で張り詰めた動きにする
+        float[][] melody =
+        {
+            new[] { 81f, -1f, 77f, 76f, 74f, -1f, 73f, 74f },
+            new[] { 77f, -1f, 79f, 77f, 76f, 74f, 75f, 74f },
+            new[] { 70f, -1f, 74f, 77f, 82f, 81f, 77f, 74f },
+            new[] { 76f, -1f, 73f, 76f, 81f, -1f, 80f, 81f },
+            new[] { 74f, 77f, 81f, 86f, 84f, 81f, 79f, 77f },
+            new[] { 76f, 77f, 79f, 81f, 79f, 77f, 75f, 74f },
+            new[] { 79f, -1f, 82f, 79f, 77f, 74f, 70f, 74f },
+            new[] { 73f, -1f, 76f, 81f, 80f, 76f, 73f, -1f }
+        };
+
+        int[] arpPattern = { 2, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1 };
+
+        for (int bar = 0; bar < 8; bar++)
+        {
+            float barStart = bar * barSeconds;
+            float root = roots[bar];
+            float[] tones = chordTones[bar];
+
+            // ベース：16分音符のオスティナート（ルート連打＋オクターブ）
+            for (int sixteenth = 0; sixteenth < 16; sixteenth++)
+            {
+                float note = root + (sixteenth % 4 == 2 ? 12f : 0f);
+                if (sixteenth == 14) note = root + 1f; // 半音で次小節へ食い込む
+                AddNote(buffer, barStart + sixteenth * beatSeconds * 0.25f,
+                    beatSeconds * 0.23f, note, Wave.Triangle, 0.5f, 0.8f);
+                AddNote(buffer, barStart + sixteenth * beatSeconds * 0.25f,
+                    beatSeconds * 0.23f, note, Wave.Saw, 0.12f, 1f);
+            }
+
+            // アルペジオ：下降形でコードトーンを循環
+            for (int sixteenth = 0; sixteenth < 16; sixteenth++)
+            {
+                float note = tones[arpPattern[sixteenth]] + 12f;
+                AddNote(buffer, barStart + sixteenth * beatSeconds * 0.25f,
+                    beatSeconds * 0.24f, note, Wave.Square, 0.1f, 1.1f);
+            }
+
+            // コードのスタブ（1拍目と3拍目の裏）
+            foreach (float stabBeat in new[] { 0f, 2.5f })
+            {
+                foreach (float tone in tones)
+                {
+                    AddNote(buffer, barStart + stabBeat * beatSeconds,
+                        beatSeconds * 0.4f, tone, Wave.Saw, 0.13f, 1.6f);
+                }
+            }
+
+            // リード旋律
+            for (int eighth = 0; eighth < 8; eighth++)
+            {
+                float note = melody[bar][eighth];
+                if (note < 0f) continue;
+                float start = barStart + eighth * beatSeconds * 0.5f;
+                AddNote(buffer, start, beatSeconds * 0.52f,
+                    note, Wave.Square, 0.3f, 0.55f);
+                AddNote(buffer, start, beatSeconds * 0.52f,
+                    note - 12f, Wave.Triangle, 0.14f, 0.55f);
+            }
+
+            // ティンパニ：ルート音程の低音を1・3拍に（4・8小節は4拍も）
+            float timpaniFreq = MidiToFrequency(root);
+            for (int beat = 0; beat < 4; beat++)
+            {
+                bool hit = beat % 2 == 0
+                    || ((bar == 3 || bar == 7) && beat == 3);
+                if (!hit) continue;
+                AddTone(buffer, barStart + beat * beatSeconds, 0.32f,
+                    timpaniFreq * 1.4f, timpaniFreq * 0.94f,
+                    Wave.Sine, 0.85f, 1.7f);
+                AddNoise(buffer, barStart + beat * beatSeconds, 0.05f,
+                    0.3f, 1800f, 700f, 1100 + bar * 4 + beat, 2.5f);
+            }
+            // 最終小節はティンパニのロールで頭へ戻す
+            if (bar == 7)
+            {
+                for (int sixteenth = 8; sixteenth < 16; sixteenth++)
+                {
+                    float amplitude = 0.3f + (sixteenth - 8) * 0.07f;
+                    AddTone(buffer,
+                        barStart + sixteenth * beatSeconds * 0.25f, 0.16f,
+                        timpaniFreq * 1.3f, timpaniFreq,
+                        Wave.Sine, amplitude, 1.8f);
+                }
+            }
+
+            // ドラム：キック全拍、スネア2・4拍、ハット裏拍
+            for (int beat = 0; beat < 4; beat++)
+            {
+                float beatStart = barStart + beat * beatSeconds;
+                AddTone(buffer, beatStart, 0.13f, 140f, 46f,
+                    Wave.Sine, 0.6f, 2f);
+                if (beat % 2 == 1)
+                {
+                    AddNoise(buffer, beatStart, 0.11f, 0.5f,
+                        6500f, 2200f, 1200 + bar * 4 + beat, 2f);
+                }
+                AddNoise(buffer, beatStart + beatSeconds * 0.5f, 0.04f,
+                    0.2f, 9000f, 6000f, 1250 + bar * 4 + beat, 2.5f);
             }
         }
 

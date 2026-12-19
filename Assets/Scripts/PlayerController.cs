@@ -380,6 +380,10 @@ public class PlayerController : MonoBehaviour
         if (IsInvincible) return;
         if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
         knockbackTimer = 0.25f;
+        CameraFollow.Shake(0.22f, 0.3f);
+        JuiceEffects.Flash(new Color(1f, 0.1f, 0.1f, 0.28f), 0.3f);
+        JuiceEffects.Burst(transform.position,
+            new Color(1f, 0.35f, 0.35f), 10, 3f);
         float dir = transform.position.x < sourcePosition.x ? -1f : 1f;
         rb.velocity = new Vector2(dir * 6f, 5f);
         invincibleTimer = 1f;

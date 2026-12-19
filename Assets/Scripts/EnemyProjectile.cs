@@ -6,6 +6,7 @@ public class EnemyProjectile : MonoBehaviour
 {
     private int damage = 1;
     private float elapsed;
+    private bool groundHug; // 衝撃波：地面を這い、地形で消えない
 
     // 骨を放物線で投げる
     public static void ThrowBone(Vector3 position, Vector2 velocity)
@@ -22,6 +23,17 @@ public class EnemyProjectile : MonoBehaviour
         animator.Play(AssetFactory.Frames("fireball", 2), 8f);
         SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
         if (sr != null) sr.flipX = velocity.x < 0f;
+    }
+
+    // 地面を這う衝撃波（ボスの叩きつけ）
+    public static void ShootShockwave(Vector3 position, float speedX)
+    {
+        GameObject go = Spawn("flame", position,
+            new Vector2(speedX, 0f), 0f, 2, new Color(1f, 0.75f, 0.4f));
+        if (go == null) return;
+        go.transform.localScale = new Vector3(1.2f, 0.9f, 1f);
+        EnemyProjectile projectile = go.GetComponent<EnemyProjectile>();
+        projectile.groundHug = true;
     }
 
     private static GameObject Spawn(string spriteName, Vector3 position,
@@ -51,7 +63,8 @@ public class EnemyProjectile : MonoBehaviour
     private void Update()
     {
         elapsed += Time.deltaTime;
-        transform.Rotate(0f, 0f, 540f * Time.deltaTime);
+        if (!groundHug) transform.Rotate(0f, 0f, 540f * Time.deltaTime);
+        else if (elapsed > 1.6f) Destroy(gameObject);
         if (elapsed > 4f || transform.position.y < -8f)
             Destroy(gameObject);
     }
@@ -73,7 +86,14 @@ public class EnemyProjectile : MonoBehaviour
             Destroy(gameObject);
             return;
         }
-        // 地面に当たったら消える（敵同士は素通り）
+        // 地面に当たったら消える（敵同士は素通り、衝撃波は壁でのみ消える）
+        if (groundHug)
+        {
+            string n = other.gameObject.name;
+            if (!other.isTrigger && (n == "StageWall" || n == "BreakableWall"))
+                Destroy(gameObject);
+            return;
+        }
         if (other.GetComponent<Enemy>() == null
             && other.GetComponent<Pickup>() == null
             && !other.isTrigger)
