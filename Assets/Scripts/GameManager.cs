@@ -3,10 +3,15 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // ゲーム全体の進行管理：シングルトンでHP・スコア・残機・タイマーを保持する
+// 大拡張パックで状態管理（タイトル／プレイ／クリア／ゲームオーバー／エンディング）、
+// サブウェポンとハート弾薬、ステージ解放とハイスコア保存を追加した。
 // UIへの反映はHUDManager経由で行い、未設定でも落ちないようnullチェックする
 public class GameManager : MonoBehaviour
 {
+    public enum GameState { Title, Playing, StageClear, GameOver, Ending }
+
     public static GameManager Instance { get; private set; }
+    private static bool titleShown; // シーン再読み込みでタイトルに戻らないための記録
 
     [SerializeField] private GameObject heartPrefab; // ハート（回復アイテム）のプレハブ
     [SerializeField] private HUDManager hud;         // UI管理（未設定可）
@@ -16,10 +21,46 @@ public class GameManager : MonoBehaviour
     public int score;           // スコア
     public int lives = 3;       // 残機
     public float timeLeft = 300f; // 制限時間（秒）
-    public int stageNumber = 1; // ステージ番号
+    public int stageNumber = 1; // ステージ番号（1〜5）
+    public int hearts = 5;      // サブウェポンの弾薬
+    public SubweaponKind subweapon = SubweaponKind.None; // 装備中サブウェポン
+    public GameState state = GameState.Title;
+    public string centerMessage = ""; // 画面中央の一時メッセージ
 
-    public bool IsStageCleared { get; private set; }
-    public bool IsGameOver { get; private set; }
+    public const int MaxStage = 5;
+    private float messageTimer;
+
+    public bool IsPlaying { get { return state == GameState.Playing; } }
+    public bool IsStageCleared { get { return state == GameState.StageClear; } }
+    public bool IsGameOver { get { return state == GameState.GameOver; } }
+
+    // ステージ名（HUD表示用）
+    public string StageName
+    {
+        get
+        {
+            switch (stageNumber)
+            {
+                case 1: return "城門前";
+                case 2: return "大広間";
+                case 3: return "玉座の間";
+                case 4: return "地下墓地";
+                case 5: return "時計塔・玉座";
+                default: return "";
+            }
+        }
+    }
+
+    // 解放済みステージ（PlayerPrefsに保存）
+    public int UnlockedStage
+    {
+        get { return Mathf.Clamp(PlayerPrefs.GetInt("unlockedStage", 1), 1, MaxStage); }
+    }
+
+    public int HighScore
+    {
+        get { return PlayerPrefs.GetInt("highScore", 0); }
+    }
 
     private void Awake()
     {
@@ -33,24 +74,106 @@ public class GameManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         hp = maxHp;
         if (hud == null) hud = FindObjectOfType<HUDManager>();
+        // 初回はタイトル画面、再読み込み後はそのままプレイ
+        state = titleShown ? GameState.Playing : GameState.Title;
+        Time.timeScale = state == GameState.Title ? 0f : 1f;
+        if (state == GameState.Playing) SoundManager.PlayBgm(stageNumber);
+        else SoundManager.PlayBgm(0);
     }
 
     private void Update()
     {
-        // Rキーでステージ最初からやり直す
-        if (Input.GetKeyDown(KeyCode.R)) Restart();
-        // 制限時間を減らす。0になったらゲームオーバー
-        if (IsStageCleared || IsGameOver) return;
-        timeLeft -= Time.deltaTime;
-        if (timeLeft <= 0f)
+        if (messageTimer > 0f)
         {
-            timeLeft = 0f;
-            GameOver();
+            messageTimer -= Time.unscaledDeltaTime;
+            if (messageTimer <= 0f) centerMessage = "";
         }
-        // v2: シーン再読み込みでHUDが作り直されるため、参照が切れていたら探し直す
-        // （GameManagerはDontDestroyOnLoadで残るがHUD Canvasはシーン所属のため）
+
+        switch (state)
+        {
+            case GameState.Title:
+                // Enter／クリックでステージ1、数字キーで解放済みステージから開始
+                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space)
+                    || Input.GetMouseButtonDown(0))
+                    StartGame(1);
+                for (int i = 1; i <= MaxStage; i++)
+                {
+                    if (Input.GetKeyDown(KeyCode.Alpha0 + i) && i <= UnlockedStage)
+                        StartGame(i);
+                }
+                break;
+            case GameState.Playing:
+                if (Input.GetKeyDown(KeyCode.R)) Restart();
+                timeLeft -= Time.deltaTime;
+                if (timeLeft <= 0f)
+                {
+                    timeLeft = 0f;
+                    GameOver();
+                }
+                break;
+            case GameState.GameOver:
+                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.R))
+                    RetryStage();
+                if (Input.GetKeyDown(KeyCode.Escape)) BackToTitle();
+                break;
+            case GameState.Ending:
+                if (Input.GetKeyDown(KeyCode.Return) || Input.GetMouseButtonDown(0))
+                    BackToTitle();
+                break;
+        }
+
+        // シーン再読み込みでHUDが作り直されるため、参照が切れていたら探し直す
         if (hud == null) hud = FindObjectOfType<HUDManager>();
         if (hud != null) hud.Refresh();
+    }
+
+    // タイトルからゲーム開始（状態を初期化してシーンを読み直す）
+    public void StartGame(int stage)
+    {
+        titleShown = true;
+        stageNumber = Mathf.Clamp(stage, 1, MaxStage);
+        score = 0;
+        lives = 3;
+        hp = maxHp;
+        hearts = 5;
+        subweapon = SubweaponKind.None;
+        timeLeft = 300f;
+        state = GameState.Playing;
+        Time.timeScale = 1f;
+        SoundManager.Play("select");
+        SoundManager.PlayBgm(stageNumber);
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    // ゲームオーバーから同じステージを再挑戦
+    private void RetryStage()
+    {
+        lives = 3;
+        hp = maxHp;
+        hearts = Mathf.Max(hearts, 5);
+        timeLeft = 300f;
+        state = GameState.Playing;
+        Time.timeScale = 1f;
+        SoundManager.PlayBgm(stageNumber);
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    // タイトル画面へ戻る
+    private void BackToTitle()
+    {
+        titleShown = false;
+        stageNumber = 1;
+        state = GameState.Title;
+        Time.timeScale = 0f;
+        SoundManager.PlayBgm(0);
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    // 画面中央に一時メッセージを表示する
+    public void ShowMessage(string message, float seconds = 2f)
+    {
+        centerMessage = message;
+        messageTimer = seconds;
     }
 
     // スコア加算
@@ -60,10 +183,26 @@ public class GameManager : MonoBehaviour
         if (hud != null) hud.Refresh();
     }
 
+    // ハート弾薬の増減
+    public void AddHearts(int value)
+    {
+        hearts = Mathf.Clamp(hearts + value, 0, 99);
+    }
+
+    // サブウェポンを装備する
+    public void EquipSubweapon(SubweaponKind kind)
+    {
+        subweapon = kind;
+        string name = kind == SubweaponKind.Axe ? "斧"
+            : kind == SubweaponKind.HolyWater ? "聖水"
+            : kind == SubweaponKind.Cross ? "十字架" : "";
+        if (name != "") ShowMessage("サブウェポン「" + name + "」を手に入れた！ Cキーで使用");
+    }
+
     // プレイヤーへのダメージ。HPが尽きたら残機を減らす
     public void DamagePlayer(int damage)
     {
-        if (IsStageCleared || IsGameOver) return;
+        if (!IsPlaying) return;
         hp -= damage;
         if (hp <= 0)
         {
@@ -98,12 +237,14 @@ public class GameManager : MonoBehaviour
     {
         float roll = Random.value;
         Pickup.Kind kind =
-            roll < 0.40f ? Pickup.Kind.Heart :
-            roll < 0.60f ? Pickup.Kind.Coin :
-            roll < 0.72f ? Pickup.Kind.GemBlue :
-            roll < 0.82f ? Pickup.Kind.Meat :
-            roll < 0.90f ? Pickup.Kind.GemRed :
-            roll < 0.96f ? Pickup.Kind.MoneyBag :
+            roll < 0.34f ? Pickup.Kind.Heart :
+            roll < 0.52f ? Pickup.Kind.Coin :
+            roll < 0.62f ? Pickup.Kind.GemBlue :
+            roll < 0.72f ? Pickup.Kind.Meat :
+            roll < 0.80f ? Pickup.Kind.Axe :
+            roll < 0.88f ? Pickup.Kind.HolyWater :
+            roll < 0.93f ? Pickup.Kind.GemRed :
+            roll < 0.97f ? Pickup.Kind.MoneyBag :
             roll < 0.99f ? Pickup.Kind.Cross :
                            Pickup.Kind.Potion;
         SpawnItem(kind, position);
@@ -125,33 +266,57 @@ public class GameManager : MonoBehaviour
         pickup.kind = kind;
     }
 
-    // ステージクリア：残り時間をボーナスに加算する
-    // v2: 従来はクリア表示だけで止まっていたため、2.5秒後に次のステージへ進む
+    // ステージクリア：残り時間をボーナスに加算し、次ステージを解放する
     public void StageClear()
     {
-        if (IsStageCleared) return;
-        IsStageCleared = true;
+        if (!IsPlaying) return;
+        state = GameState.StageClear;
         AddScore(Mathf.FloorToInt(timeLeft) * 10);
+        if (stageNumber < MaxStage)
+        {
+            int unlocked = Mathf.Max(UnlockedStage, stageNumber + 1);
+            PlayerPrefs.SetInt("unlockedStage", unlocked);
+            PlayerPrefs.Save();
+        }
+        SoundManager.StopBgm();
+        SoundManager.PlayJingle(stageNumber >= MaxStage ? "ending" : "clear");
         if (hud != null) hud.Refresh();
         StartCoroutine(AdvanceAfterClear());
     }
 
     private IEnumerator AdvanceAfterClear()
     {
-        yield return new WaitForSeconds(2.5f);
-        if (stageNumber < 3)
+        yield return new WaitForSeconds(3f);
+        if (stageNumber < MaxStage)
         {
             stageNumber++;
             Restart();
         }
-        // ステージ3をクリアした場合はそのまま（STAGE CLEAR表示で終了）
+        else
+        {
+            // 最終ステージクリア：エンディング
+            state = GameState.Ending;
+            if (score > HighScore)
+            {
+                PlayerPrefs.SetInt("highScore", score);
+                PlayerPrefs.Save();
+            }
+            if (hud != null) hud.Refresh();
+        }
     }
 
     // ゲームオーバー
     public void GameOver()
     {
-        if (IsGameOver) return;
-        IsGameOver = true;
+        if (state == GameState.GameOver || state == GameState.Ending) return;
+        state = GameState.GameOver;
+        if (score > HighScore)
+        {
+            PlayerPrefs.SetInt("highScore", score);
+            PlayerPrefs.Save();
+        }
+        SoundManager.StopBgm();
+        SoundManager.PlayJingle("gameover");
         if (hud != null) hud.Refresh();
     }
 
@@ -160,8 +325,9 @@ public class GameManager : MonoBehaviour
     {
         hp = maxHp;
         timeLeft = 300f;
-        IsStageCleared = false;
-        IsGameOver = false;
+        state = GameState.Playing;
+        Time.timeScale = 1f;
+        SoundManager.PlayBgm(stageNumber);
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 }

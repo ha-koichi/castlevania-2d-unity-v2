@@ -13,8 +13,10 @@ public class Pickup : MonoBehaviour
         Meat,     // HP+8
         Potion,   // HP全回復
         MoneyBag, // 1000点
-        Cross,    // 700点
-        Key       // 300点
+        Cross,    // サブウェポン「十字架」を装備
+        Key,      // 300点
+        Axe,      // サブウェポン「斧」を装備
+        HolyWater // サブウェポン「聖水」を装備
     }
 
     public Kind kind = Kind.Heart; // 種類（生成時に設定）
@@ -34,6 +36,8 @@ public class Pickup : MonoBehaviour
             case Kind.Potion: return "potion";
             case Kind.MoneyBag: return "money_bag";
             case Kind.Cross: return "cross";
+            case Kind.Axe: return "axe";
+            case Kind.HolyWater: return "holy_water";
             case Kind.Key: return "key";
             default: return "heart_big";
         }
@@ -62,17 +66,20 @@ public class Pickup : MonoBehaviour
         if (gm == null) return;
         switch (kind)
         {
-            case Kind.Heart: Heal(gm, 4); break;
+            case Kind.Heart: Heal(gm, 2); gm.AddHearts(1); break;
             case Kind.Meat: Heal(gm, 8); break;
             case Kind.Potion: Heal(gm, gm.maxHp); break;
             case Kind.Coin: gm.AddScore(100); break;
             case Kind.GemBlue: gm.AddScore(300); break;
             case Kind.Key: gm.AddScore(300); break;
             case Kind.GemRed: gm.AddScore(500); break;
-            case Kind.Cross: gm.AddScore(700); break;
+            case Kind.Cross: gm.EquipSubweapon(SubweaponKind.Cross); gm.AddHearts(2); break;
+            case Kind.Axe: gm.EquipSubweapon(SubweaponKind.Axe); gm.AddHearts(2); break;
+            case Kind.HolyWater: gm.EquipSubweapon(SubweaponKind.HolyWater); gm.AddHearts(2); break;
             case Kind.MoneyBag: gm.AddScore(1000); break;
             default: gm.AddScore(200); break;
         }
+        SoundManager.Play("pickup");
         EffectPlayer.Play("soul", 3, transform.position, 0.5f, 0.7f, 0.6f);
         Destroy(gameObject);
     }

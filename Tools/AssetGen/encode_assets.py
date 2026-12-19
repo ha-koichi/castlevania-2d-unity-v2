@@ -14,7 +14,7 @@ RGBAピクセル列をdeflate圧縮＋Base64化したテキストとしてリポ
      Assets/Scripts/AssetData.cs へ上書きコピーする。
 
 背景（bg_*）は色数を256色に落としてから圧縮する（容量対策）。
-title_logo はタイトル画面未実装のため埋め込まない。
+title_logo はタイトル画面で使うため埋め込む。
 """
 import base64
 import glob
@@ -24,7 +24,7 @@ import zlib
 
 from PIL import Image
 
-SKIP = {"contact_sheet", "title_logo"}
+SKIP = {"contact_sheet"}
 
 
 def encode(path):
