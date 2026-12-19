@@ -242,6 +242,7 @@ public class BossEnemy : Enemy
     // 撃破演出：連続爆発＋ヒットストップ＋BGM復帰
     protected override void Die()
     {
+        Achievements.Unlock("boss_down");
         JuiceEffects.HitStop(0.12f);
         CameraFollow.Shake(0.5f, 0.8f);
         JuiceEffects.Flash(new Color(1f, 1f, 1f, 0.5f), 0.4f);

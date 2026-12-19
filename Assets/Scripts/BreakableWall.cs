@@ -15,6 +15,7 @@ public class BreakableWall : MonoBehaviour
         SoundManager.Play("hit");
         if (hp > 0) return;
         broken = true;
+        Achievements.Unlock("wall");
         EffectPlayer.Play("dust", 3, transform.position, 0.5f, 1.4f);
         EffectPlayer.Play("explosion", 4, transform.position, 0.35f, 0.9f);
         if (GameManager.Instance != null)

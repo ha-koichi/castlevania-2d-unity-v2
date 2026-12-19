@@ -379,6 +379,8 @@ public class PlayerController : MonoBehaviour
     {
         if (IsInvincible) return;
         if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
+        if (GameManager.Instance != null)
+            GameManager.Instance.damageTakenThisStage = true;
         knockbackTimer = 0.25f;
         CameraFollow.Shake(0.22f, 0.3f);
         JuiceEffects.Flash(new Color(1f, 0.1f, 0.1f, 0.28f), 0.3f);
