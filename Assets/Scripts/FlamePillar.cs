@@ -9,7 +9,7 @@ public class FlamePillar : MonoBehaviour
         GameObject go = new GameObject("FlamePillar");
         go.transform.position = new Vector3(x, 0.6f, 0f);
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-        Sprite flame = AssetFactory.Get("flame");
+        Sprite flame = AssetFactory.Get("fireball_0");
         sr.sprite = flame;
         sr.sortingOrder = 15;
         sr.color = new Color(1f, 0.5f, 0.2f, 0.35f); // 予告は薄い

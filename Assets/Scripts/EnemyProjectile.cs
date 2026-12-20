@@ -28,7 +28,7 @@ public class EnemyProjectile : MonoBehaviour
     // 地面を這う衝撃波（ボスの叩きつけ）
     public static void ShootShockwave(Vector3 position, float speedX)
     {
-        GameObject go = Spawn("flame", position,
+        GameObject go = Spawn("fireball_0", position,
             new Vector2(speedX, 0f), 0f, 2, new Color(1f, 0.75f, 0.4f));
         if (go == null) return;
         go.transform.localScale = new Vector3(1.2f, 0.9f, 1f);
